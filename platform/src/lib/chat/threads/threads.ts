@@ -1647,10 +1647,15 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         ({ claim }: { claim: ChatWriterClaim }) => withChatClaim(claim, () => Effect.void),
       )
 
-      const uploadArtifact = (scope: ChatThreadScope, bytes: Uint8Array, contentType: string) =>
-        storedFiles
-          .upload({ organizationId: scope.organizationId, bytes, contentType })
-          .pipe(Effect.mapError(() => new ChatFileUnavailable()))
+      const uploadArtifact = (scope: ChatThreadScope, bytes: Uint8Array) => {
+        const mimeType = detectSandboxArtifactMimeType(bytes)
+        return storedFiles
+          .upload({ organizationId: scope.organizationId, bytes, contentType: mimeType })
+          .pipe(
+            Effect.map(({ id }) => ({ fileId: id, mimeType, size: bytes.length })),
+            Effect.mapError(() => new ChatFileUnavailable()),
+          )
+      }
       const attachArtifact = (
         tx: Executor,
         scope: ChatThreadScope,
@@ -1675,11 +1680,11 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         bytes: Uint8Array
       }) {
         if (bytes.length > CHAT_SANDBOX_MAX_ARTIFACT_BYTES) return yield* new ChatThreadInvalid()
-        const file = yield* uploadArtifact(claim.scope, bytes, detectSandboxArtifactMimeType(bytes))
+        const file = yield* uploadArtifact(claim.scope, bytes)
         yield* withChatClaim(claim, (tx) =>
-          attachArtifact(tx, claim.scope, claim.threadId, claim.assistantMessageId, file.id),
+          attachArtifact(tx, claim.scope, claim.threadId, claim.assistantMessageId, file.fileId),
         )
-        return file.id
+        return file
       })
 
       const nextDraft = Effect.fn("ChatThreads.nextDraft")(

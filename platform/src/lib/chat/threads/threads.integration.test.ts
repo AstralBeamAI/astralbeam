@@ -220,13 +220,16 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     const { claim } = await admit(thread.id)
     const report = "x".repeat(2 * 1024 * 1024)
     const bytes = new TextEncoder().encode(report)
-    const fileId = await runtime.runPromise(service.publishArtifact({ claim: claim!, bytes }))
+    const { fileId, mimeType, size } = await runtime.runPromise(
+      service.publishArtifact({ claim: claim!, bytes }),
+    )
     const [association] = await db.select().from(chatFile).where(eq(chatFile.fileObjectId, fileId))
     expect(association).toMatchObject({ messageId: claim!.assistantMessageId, threadId: thread.id })
     expect(association!.id).not.toBe(fileId)
     const stored = await runtime.runPromise(
       files.read({ scope: { ...scope, threadId: thread.id }, fileId }),
     )
+    expect({ mimeType, size }).toEqual({ mimeType: stored.mimeType, size: stored.bytes.length })
     expect(new TextDecoder().decode(stored.bytes)).toBe(report)
     await expect(
       runtime.runPromise(files.read({ scope: { ...foreign, threadId: thread.id }, fileId })),

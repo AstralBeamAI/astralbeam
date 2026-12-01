@@ -12,7 +12,6 @@ import { DEFAULT_API_URL, DEFAULT_CHAT_AUTH_TOKEN_URL } from "../lib/constants.t
 import {
   createChatThread,
   deleteChatThread,
-  getThreadAttachment,
   type GetThreadAttachmentParams,
   getChatConfig,
   uploadChatFile,
@@ -80,6 +79,7 @@ import {
   chatPlacementKey,
   threadFromRecord,
   newUuid,
+  loadThreadFile,
   loadThreadMessages,
   projectThreadMessages,
   savedToolCallId,
@@ -1919,15 +1919,8 @@ export function createAstralBeamChat(
     getThreadAttachment: async (params, options) => {
       if (!params.threadId && !options?.preview)
         throw new Error("A conversation ID is required to download files.")
-      return (
-        await getThreadAttachment(
-          { ...params, delivery: "direct" },
-          {
-            ...(await requestOptions(!!params.threadId || !options?.preview)),
-            headers: options?.preview ? { "X-File-Preview": "true" } : {},
-          },
-        )
-      ).blob()
+      const auth = await requestOptions(!!params.threadId || !options?.preview)
+      return loadThreadFile({ ...params, delivery: "direct" }, auth, options?.preview)
     },
     getMcpCatalog: async () => personalMcpGetCatalog(await requestOptions(false)),
     manageMcpConnection: async (operation) => {

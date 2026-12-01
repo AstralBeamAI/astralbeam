@@ -14,9 +14,7 @@ export const CHAT_SANDBOX_FILE_TIMEOUT_MS = 30_000
 // Command output and file reads are model context, so both are capped with the middle elided,
 // or a build log or a minified bundle would blow up the run.
 export const CHAT_SANDBOX_MAX_OUTPUT_CHARACTERS = 20_000
-export const CHAT_SANDBOX_MAX_FILE_CHARACTERS = 40_000
 export const CHAT_SANDBOX_MAX_WRITE_CHARACTERS = 200_000
-export const CHAT_SANDBOX_MAX_LISTED_ENTRIES = 200
 export const CHAT_SANDBOX_MAX_PATH_LENGTH = 512
 
 // Vendors bill live sandboxes, so one idle this long is destroyed, and the least recently used

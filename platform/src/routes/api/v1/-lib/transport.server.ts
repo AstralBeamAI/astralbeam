@@ -45,7 +45,6 @@ import {
   RestResourceNotFound,
   RestSetupRequired,
   RestUnsupportedEncoding,
-  RestUnsupportedMediaType,
 } from "./errors.ts"
 
 const formatRestIssues = SchemaIssue.makeFormatterStandardSchemaV1()
@@ -102,7 +101,11 @@ const ApiBoundaryLive = Layer.succeed(ApiBoundary, (httpEffect, { endpoint }) =>
     }
     if (endpoint.payload.size > 0) {
       const mediaType = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase()
-      if (mediaType !== "application/json") return yield* new RestUnsupportedMediaType()
+      if (!mediaType || !endpoint.payload.has(mediaType))
+        return yield* new RestProblem({
+          status: 415,
+          message: `Use ${[...endpoint.payload.keys()].join(" or ")}.`,
+        })
       const encoding = request.headers["content-encoding"]
       if (encoding && encoding !== "identity") return yield* new RestUnsupportedEncoding()
     }

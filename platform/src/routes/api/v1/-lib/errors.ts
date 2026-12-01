@@ -77,13 +77,6 @@ export class RestOrganizationNotFound extends Schema.TaggedError<
   override readonly message = "Organization not found."
 }
 
-export class RestUnsupportedMediaType extends Schema.TaggedError<
-  RestUnsupportedMediaType,
-  { readonly brand: unique symbol }
->()("RestUnsupportedMediaType", {}, { httpApiStatus: 415 }) {
-  override readonly message = "Use application/json."
-}
-
 export class RestUnsupportedEncoding extends Schema.TaggedError<
   RestUnsupportedEncoding,
   { readonly brand: unique symbol }
