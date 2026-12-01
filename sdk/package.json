@@ -61,7 +61,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "bun run generate:styles && tsdown && bun pm pack --dry-run --quiet",
+    "build": "bun run build:dist && bun pm pack --dry-run --quiet",
+    "build:dist": "bun run generate:styles && tsdown",
     "dev": "bun run generate:styles && (tailwindcss --input src/styles.css --output .generated/styles.css --minify --watch=always & bun run scripts/embed-styles.ts --watch & tsdown --watch --no-clean)",
     "generate:styles": "tailwindcss --input src/styles.css --output .generated/styles.css --minify && bun run scripts/embed-styles.ts",
     "generate:api": "orval && oxfmt src/api/generated",

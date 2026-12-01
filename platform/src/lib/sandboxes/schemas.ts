@@ -8,18 +8,6 @@ import {
   enumSchema,
 } from "../schemas.ts"
 
-export const SANDBOX_PROVIDER_IDS = [
-  "daytona",
-  "docker",
-  "e2b",
-  "microsandbox",
-  "sprites",
-  "vercel",
-] as const
-
-export const SandboxProviderIdSchema = enumSchema(SANDBOX_PROVIDER_IDS)
-export type SandboxProviderId = typeof SandboxProviderIdSchema.Type
-
 const secretString = NonEmptyStringSchema.pipe(
   Schema.check(Schema.isTrimmed()),
   Schema.check(Schema.isMaxLength(16_384)),
@@ -36,7 +24,6 @@ const DaytonaSandboxOptionsSchema = Schema.Struct({
   target: enumSchema(["us", "eu"]),
   snapshot: nonEmptyTrimmedString,
 })
-const DaytonaSandboxCredentialsSchema = Schema.Struct({ apiKey: secretString })
 
 export const SandboxImageSchema = nonEmptyTrimmedString.check(
   Schema.isPattern(/^[a-z0-9][\w.:/@-]*$/, {
@@ -47,11 +34,8 @@ const EmptySandboxConfigurationSchema = Schema.Record(
   Schema.String,
   Schema.Never.annotate({ message: "This field is not allowed" }),
 )
-const DockerSandboxCredentialsSchema = EmptySandboxConfigurationSchema
+const ApiKeyCredentialsSchema = Schema.Struct({ apiKey: secretString })
 const E2BSandboxOptionsSchema = Schema.Struct({ template: nonEmptyTrimmedString })
-const E2BSandboxCredentialsSchema = Schema.Struct({ apiKey: secretString })
-const SpritesSandboxOptionsSchema = EmptySandboxConfigurationSchema
-const SpritesSandboxCredentialsSchema = Schema.Struct({ apiKey: secretString })
 const VercelSandboxOptionsSchema = Schema.Struct({
   teamId: nonEmptyTrimmedString,
   projectId: nonEmptyTrimmedString,
@@ -59,52 +43,48 @@ const VercelSandboxOptionsSchema = Schema.Struct({
 })
 const VercelSandboxCredentialsSchema = Schema.Struct({ token: secretString })
 
-const SANDBOX_PROVIDER_SCHEMAS = {
-  daytona: { options: DaytonaSandboxOptionsSchema, credentials: DaytonaSandboxCredentialsSchema },
-  docker: { options: EmptySandboxConfigurationSchema, credentials: DockerSandboxCredentialsSchema },
-  e2b: { options: E2BSandboxOptionsSchema, credentials: E2BSandboxCredentialsSchema },
-  microsandbox: {
-    options: EmptySandboxConfigurationSchema,
-    credentials: EmptySandboxConfigurationSchema,
-  },
-  sprites: { options: SpritesSandboxOptionsSchema, credentials: SpritesSandboxCredentialsSchema },
-  vercel: { options: VercelSandboxOptionsSchema, credentials: VercelSandboxCredentialsSchema },
-} as const
-
-export type SandboxProviderOptions = {
-  [Provider in SandboxProviderId]: (typeof SANDBOX_PROVIDER_SCHEMAS)[Provider]["options"]["Type"]
+function providerConfiguration<
+  const Id extends string,
+  Options extends Schema.Top,
+  Credentials extends Schema.Top,
+>(id: Id, options: Options, credentials: Credentials) {
+  return Schema.Struct({ providerType: Schema.Literal(id), options, credentials })
 }
-
-export type SandboxProviderCredentials = {
-  [
-    Provider in SandboxProviderId
-  ]: (typeof SANDBOX_PROVIDER_SCHEMAS)[Provider]["credentials"]["Type"]
-}
-
-const sandboxProviderSchemas: {
-  [Provider in SandboxProviderId]: {
-    options: Schema.Decoder<SandboxProviderOptions[Provider]>
-    credentials: Schema.Decoder<SandboxProviderCredentials[Provider]>
-  }
-} = SANDBOX_PROVIDER_SCHEMAS
 
 export const SandboxProviderConfigurationSchema = Schema.Union([
-  Schema.Struct({ providerType: Schema.Literal("daytona"), ...SANDBOX_PROVIDER_SCHEMAS.daytona }),
-  Schema.Struct({ providerType: Schema.Literal("docker"), ...SANDBOX_PROVIDER_SCHEMAS.docker }),
-  Schema.Struct({ providerType: Schema.Literal("e2b"), ...SANDBOX_PROVIDER_SCHEMAS.e2b }),
-  Schema.Struct({
-    providerType: Schema.Literal("microsandbox"),
-    ...SANDBOX_PROVIDER_SCHEMAS.microsandbox,
-  }),
-  Schema.Struct({ providerType: Schema.Literal("sprites"), ...SANDBOX_PROVIDER_SCHEMAS.sprites }),
-  Schema.Struct({ providerType: Schema.Literal("vercel"), ...SANDBOX_PROVIDER_SCHEMAS.vercel }),
-])
+  providerConfiguration("daytona", DaytonaSandboxOptionsSchema, ApiKeyCredentialsSchema),
+  providerConfiguration("docker", EmptySandboxConfigurationSchema, EmptySandboxConfigurationSchema),
+  providerConfiguration("e2b", E2BSandboxOptionsSchema, ApiKeyCredentialsSchema),
+  providerConfiguration(
+    "microsandbox",
+    EmptySandboxConfigurationSchema,
+    EmptySandboxConfigurationSchema,
+  ),
+  providerConfiguration("sprites", EmptySandboxConfigurationSchema, ApiKeyCredentialsSchema),
+  providerConfiguration("vercel", VercelSandboxOptionsSchema, VercelSandboxCredentialsSchema),
+]).pipe(Schema.toTaggedUnion("providerType"))
+
+export const SANDBOX_PROVIDER_IDS = SandboxProviderConfigurationSchema.discriminants
+export const SandboxProviderIdSchema = enumSchema(SANDBOX_PROVIDER_IDS)
+export type SandboxProviderId = typeof SandboxProviderIdSchema.Type
+
+const providerCases = SandboxProviderConfigurationSchema.cases
+export type SandboxProviderOptions = {
+  [P in SandboxProviderId]: (typeof providerCases)[P]["Type"]["options"]
+}
+export type SandboxProviderCredentials = {
+  [P in SandboxProviderId]: (typeof providerCases)[P]["Type"]["credentials"]
+}
+
+const providerOptionCases: {
+  [P in SandboxProviderId]: { fields: { options: Schema.Decoder<SandboxProviderOptions[P]> } }
+} = providerCases
 
 export const SandboxProviderOptionsSchema = Schema.Union(
-  SANDBOX_PROVIDER_IDS.map((provider) => SANDBOX_PROVIDER_SCHEMAS[provider].options),
+  SandboxProviderConfigurationSchema.members.map((member) => member.fields.options),
 )
 export const SandboxProviderCredentialsSchema = Schema.Union(
-  SANDBOX_PROVIDER_IDS.map((provider) => SANDBOX_PROVIDER_SCHEMAS[provider].credentials),
+  SandboxProviderConfigurationSchema.members.map((member) => member.fields.credentials),
 )
 
 const SANDBOX_CONNECTION_ERROR_CODES = [
@@ -141,7 +121,7 @@ export function decodeProviderOptions<Provider extends SandboxProviderId>(
   value: unknown,
 ): Effect.Effect<SandboxProviderOptions[Provider], Schema.SchemaError> {
   return Schema.decodeUnknownEffect(
-    sandboxProviderSchemas[provider].options,
+    providerOptionCases[provider].fields.options,
     strictParseOptions,
   )(value)
 }
@@ -150,5 +130,5 @@ export function isProviderCredentials<Provider extends SandboxProviderId>(
   provider: Provider,
   value: unknown,
 ): value is SandboxProviderCredentials[Provider] {
-  return Schema.is(SANDBOX_PROVIDER_SCHEMAS[provider].credentials)(value)
+  return Schema.is(providerCases[provider].fields.credentials)(value)
 }
