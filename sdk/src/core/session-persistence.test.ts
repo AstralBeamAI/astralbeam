@@ -540,6 +540,7 @@ test.each<
     "stop",
     "removed-tool",
     "changed-schema",
+    "mutated-declaration",
     "current-callback",
     "reject-validation",
     "throws-primitive",
@@ -789,15 +790,14 @@ test.each<
       }
       return sessionResponse({ capabilities: { attachments: true } })
     })
+    const tool = {
+      description: "Change data",
+      ...(validation ? { parameters } : {}),
+      execute,
+    }
     const chat = createTestSession({
       threadId: restart ? "new" : thread.id,
-      tools: {
-        change_data: {
-          description: "Change data",
-          ...(validation ? { parameters } : {}),
-          execute,
-        },
-      },
+      tools: { change_data: tool },
     })
     if (restart) {
       await vi.waitUntil(() => chat.getState().auth.status === "ready")
@@ -807,6 +807,7 @@ test.each<
     } else await vi.waitUntil(() => chat.getState().thread?.id === thread.id)
     const sending = chat.sendMessage("Change it")
     let mutationsBeforeValidation: number | undefined
+    let stoppedCallIds: readonly string[] | undefined
     if (validation) {
       await vi.waitUntil(() => parameters["~standard"].validate.mock.calls.length === 1)
       mutationsBeforeValidation = mutations
@@ -828,7 +829,10 @@ test.each<
         chat.start()
         await vi.waitUntil(() => chat.getState().auth.status === "ready")
       } else if (validation === "selection-reset") chat.reset()
-      else if (validation === "stop") chat.stop()
+      else if (validation === "stop") {
+        chat.stop()
+        stoppedCallIds = chat.getState().activeToolCallIds
+      } else if (validation === "mutated-declaration") tool.parameters = { ...parameters }
       else if (validation === "removed-tool") chat.updateOptions({ tools: {} })
       else if (validation === "changed-schema" || validation === "current-callback")
         chat.updateOptions({
@@ -867,6 +871,7 @@ test.each<
       await chat.reload()
     } else await sending
     expect(mutationsBeforeValidation).toBe(validation ? 0 : undefined)
+    expect(stoppedCallIds).toEqual(validation === "stop" ? [] : undefined)
     expect(execute).toHaveBeenCalledTimes(
       validation === "current-callback" ? 0 : expectedExecutions,
     )

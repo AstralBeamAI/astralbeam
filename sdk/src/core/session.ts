@@ -785,6 +785,7 @@ export function createAstralBeamChat(
       renderWidget,
       debug,
       (name, declaration, toolCallId) => {
+        const parameters = declaration.parameters
         const execution = toolExecutionGeneration
         const executingClient = client
         const executingIdentity = identity
@@ -802,7 +803,7 @@ export function createAstralBeamChat(
             !toolCallId ||
             !liveToolCalls.has(toolCallId) ||
             !current ||
-            current.parameters !== declaration.parameters
+            current.parameters !== parameters
           )
             throw new DOMException("Host tool authority changed", "AbortError")
           return current
@@ -1862,6 +1863,8 @@ export function createAstralBeamChat(
       const owner = operation
       if (stopped?.phase === "submitting") endUnaccepted(stopped)
       client.stop()
+      liveToolCalls.clear()
+      update({ activeToolCallIds: [], sandboxStatus: undefined })
       if (owner) finishOperation(owner)
       if (stopped?.phase === "refused") stopped.onRefused?.()
     },
