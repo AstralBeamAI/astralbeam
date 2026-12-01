@@ -162,7 +162,10 @@ function buildHostTools(
         context?.abortSignal?.throwIfAborted()
         const current = resolve?.() ?? tool
         started = true
-        let output = await current.execute(validated)
+        let output = await current.execute(validated, {
+          signal: context?.abortSignal,
+          toolCallId: context?.toolCallId,
+        })
         try {
           output = cloneAndDeepFreezeJson(output)
         } catch {

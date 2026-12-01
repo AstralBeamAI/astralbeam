@@ -41,7 +41,9 @@ export function chatCompactionContextKey({ artifact }: ChatCompactionState) {
   return artifact?.payload.kind === "native" ? `native:${artifact.compatibilityKey}` : artifact?.id
 }
 
-const chatCompactionTools = (tools: Tool[]) =>
+type CompactionTool = Pick<Tool, "name" | "description" | "inputSchema">
+
+const chatCompactionTools = (tools: readonly CompactionTool[]) =>
   tools.map(({ name, description, inputSchema }) => ({
     name,
     description,
@@ -51,7 +53,7 @@ const chatCompactionTools = (tools: Tool[]) =>
 export function chatCompactionKey(
   model: ChatModelConfiguration,
   systemPrompts: string[],
-  tools: Tool[],
+  tools: readonly CompactionTool[],
 ) {
   return createHash("sha256")
     .update(

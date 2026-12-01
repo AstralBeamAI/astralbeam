@@ -5,6 +5,7 @@ import type {
   JsonSchemaObject,
   ParametersSchema,
   ToolDefinition,
+  ToolExecutionContext,
   WidgetDefinition,
 } from "./types.ts"
 
@@ -12,7 +13,7 @@ export interface TypedToolDefinition<S extends ParametersSchema = JsonSchemaObje
   description: string
   metadata?: Record<string, unknown> | undefined
   parameters?: S
-  execute: (input: InferParameters<S>) => unknown
+  execute: (input: InferParameters<S>, context?: ToolExecutionContext) => unknown
 }
 
 export interface TypedWidgetDefinition<S extends ParametersSchema = JsonSchemaObject> {

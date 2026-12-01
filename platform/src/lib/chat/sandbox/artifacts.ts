@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { isUtf8 } from "node:buffer"
 import { CHAT_ATTACHMENT_MAGIC_BYTES } from "../attachments/constants"
 
 function matchesMagicBytes(
@@ -20,22 +20,13 @@ export function detectSandboxArtifactMimeType(bytes: Uint8Array): string {
   for (const [mimeType, signature] of Object.entries(CHAT_ATTACHMENT_MAGIC_BYTES)) {
     if (matchesMagicBytes(bytes, signature)) return mimeType
   }
-  if (isPlainText(bytes)) return "text/plain"
+  if (!bytes.includes(0) && isUtf8(bytes)) return "text/plain"
   return "application/octet-stream"
 }
 
 /** An artifact renders inline only as a sniffed raster image; everything else downloads. */
 export function isInlineArtifactMimeType(mimeType: string): boolean {
   return mimeType.startsWith("image/")
-}
-
-function isPlainText(bytes: Uint8Array): boolean {
-  // NUL is the practical text/binary discriminator; a full decode then proves valid UTF-8.
-  const head = bytes.subarray(0, 4096)
-  return (
-    !head.includes(0) &&
-    Result.isSuccess(Result.try(() => new TextDecoder("utf-8", { fatal: true }).decode(head)))
-  )
 }
 
 /**

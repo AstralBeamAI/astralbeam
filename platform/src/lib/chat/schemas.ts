@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema"
 import { NonEmptyStringSchema, UuidV7Schema } from "@/lib/schemas"
 import { UsageLimitIdSchema } from "@/lib/usage-limits/schemas"
 
+export const ChatCapabilitiesSchema = Schema.Struct({ attachments: Schema.Boolean })
+
 const ChatExternalIdSchema = NonEmptyStringSchema.pipe(Schema.check(Schema.isMaxLength(255)))
 
 const ChatTenantSchema = Schema.Struct({

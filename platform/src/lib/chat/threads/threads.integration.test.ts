@@ -153,13 +153,7 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
   const create = () => runtime.runPromise(service.create({ scope }))
   const runManagedChat = (input: Parameters<typeof prepareManagedChat>[0]) =>
     runtime.runPromise(
-      prepareManagedChat(input).pipe(
-        Effect.provide(SandboxProviders.layer),
-        Effect.provideService(Agents, {
-          resolveForChat: () =>
-            Effect.succeed({ attachmentsEnabled: true, sandboxProviderId: null }),
-        } as unknown as typeof Agents.Service),
-      ),
+      prepareManagedChat(input).pipe(Effect.provide([Agents.layer, SandboxProviders.layer])),
     )
   const admit = (id: string) =>
     runtime.runPromise(

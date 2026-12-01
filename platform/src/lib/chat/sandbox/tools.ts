@@ -12,25 +12,20 @@ import {
   CHAT_SANDBOX_MAX_FILE_CHARACTERS,
   CHAT_SANDBOX_MAX_LISTED_ENTRIES,
   CHAT_SANDBOX_MAX_OUTPUT_CHARACTERS,
-  CHAT_SANDBOX_MAX_PATH_LENGTH,
   CHAT_SANDBOX_MAX_WRITE_CHARACTERS,
   CHAT_SANDBOX_STATUS_EVENT,
 } from "./constants"
 import { ChatSandboxOperationFailed, type ChatSandboxUnavailable } from "./errors.ts"
 import { chatSandboxCall, logChatSandboxFailure } from "./operations"
 import type { ChatSandboxSession } from "./sandbox"
-import { resolveSandboxPath } from "./paths"
+import { resolveSandboxPath, SandboxPathSchema } from "./paths"
 import { toolSchema } from "@tanstack/ai-effect"
 
 const sandboxArtifactLimitMessage = `Artifacts are limited to ${CHAT_SANDBOX_MAX_ARTIFACT_BYTES} bytes. Compress or split the file.`
 
-const sandboxPath = NonEmptyStringSchema.pipe(
-  Schema.check(Schema.isMaxLength(CHAT_SANDBOX_MAX_PATH_LENGTH)),
-)
-
 const WriteSandboxFileInputSchema = toolSchema(
   Schema.Struct({
-    path: sandboxPath.annotate({
+    path: SandboxPathSchema.annotate({
       description: "File to create or replace, relative to the workspace or absolute inside it.",
     }),
     content: Schema.String.annotate({
@@ -41,7 +36,7 @@ const WriteSandboxFileInputSchema = toolSchema(
 
 const ReadSandboxFileInputSchema = toolSchema(
   Schema.Struct({
-    path: sandboxPath.annotate({ description: "File to read, inside the workspace." }),
+    path: SandboxPathSchema.annotate({ description: "File to read, inside the workspace." }),
     offset: Schema.optionalKey(
       Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0))).annotate({
         description: "First line to read, numbered from 1. Defaults to 1.",
@@ -59,14 +54,16 @@ const ReadSandboxFileInputSchema = toolSchema(
 const ListSandboxFilesInputSchema = toolSchema(
   Schema.Struct({
     path: Schema.optionalKey(
-      sandboxPath.annotate({ description: "Directory to list. Defaults to the workspace root." }),
+      SandboxPathSchema.annotate({
+        description: "Directory to list. Defaults to the workspace root.",
+      }),
     ),
   }),
 )
 
 const PublishSandboxArtifactInputSchema = toolSchema(
   Schema.Struct({
-    path: sandboxPath.annotate({
+    path: SandboxPathSchema.annotate({
       description: "File to share with the user, inside the workspace.",
     }),
   }),
@@ -79,7 +76,7 @@ const RunSandboxCommandInputSchema = toolSchema(
         "Shell command to run. It goes through the sandbox's shell, so pipes and redirection work.",
     }),
     cwd: Schema.optionalKey(
-      sandboxPath.annotate({
+      SandboxPathSchema.annotate({
         description: "Working directory for the command. Defaults to the workspace root.",
       }),
     ),

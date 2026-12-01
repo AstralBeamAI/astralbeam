@@ -65,7 +65,12 @@ export interface ToolDefinition {
    * Runs in the host page with the agent-chosen input. The resolved value is returned
    * to the agent as the tool result; a thrown error is returned as a tool error.
    */
-  execute: (input: Record<string, unknown>) => unknown
+  execute: (input: Record<string, unknown>, context?: ToolExecutionContext) => unknown
+}
+
+export interface ToolExecutionContext {
+  signal?: AbortSignal | undefined
+  toolCallId?: string | undefined
 }
 
 /**

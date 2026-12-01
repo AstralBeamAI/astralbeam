@@ -1,6 +1,7 @@
 import { SecureRandom } from "effect/crypto"
 import { Effect, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
+import { ChatCapabilitiesSchema } from "@/lib/chat/schemas"
 import { ChatSubmissionReceiptSchema } from "./threads.server"
 import { chatArtifactResponse, chatFileSuccess } from "./files.server"
 import { artifactContentDisposition } from "@/lib/chat/sandbox/artifacts"
@@ -91,7 +92,7 @@ export const chatApi = HttpApiGroup.make("chat", { topLevel: true })
     HttpApiEndpoint.get("getChatConfig", "/chat/config", {
       query: Schema.Struct({ agentId: Schema.optionalKey(Schema.String) }),
       success: Schema.Struct({
-        capabilities: Schema.Struct({ attachments: Schema.Boolean }),
+        capabilities: ChatCapabilitiesSchema,
       }).annotate({ identifier: "ChatConfiguration" }),
     })
       .annotate(OpenApi.Summary, "Get chat capabilities")
