@@ -1,6 +1,37 @@
 import { expect, test } from "vitest"
+import type { UIMessage } from "@tanstack/ai-client"
+import type { ChatToolCallPart } from "../../core/threads.ts"
 
-import { describeError, formatToolJson, transcriptMarkdown } from "./utils.ts"
+import {
+  describeError,
+  formatToolJson,
+  participantTranscriptMessage,
+  transcriptMarkdown,
+} from "./utils.ts"
+
+test("participant transcripts hide suggestion calls and retain unchanged mixed messages during streaming", () => {
+  const text = { type: "text", content: "Your answer" } as const
+  const live: ChatToolCallPart = {
+    type: "tool-call",
+    name: "suggest_replies",
+    state: "complete",
+    arguments: "{}",
+    id: "live",
+  }
+  const saved = { ...live, id: "saved", executionLocation: "server_api" }
+  const host = { ...live, id: "host", executionLocation: "browser" }
+  const mcp = { ...saved, id: "mcp", declaration: { source: "mcp" } }
+  const mixed: UIMessage = {
+    role: "assistant",
+    id: "answer",
+    parts: [text, saved, host, mcp, live],
+  }
+  const visible = participantTranscriptMessage(mixed, true)
+  expect(visible.parts).toEqual([text, host, mcp])
+  expect(participantTranscriptMessage(mixed, false).parts).toEqual([text, host, mcp, live])
+  expect(participantTranscriptMessage(mixed, true)).toBe(visible)
+  expect(mixed.parts).toHaveLength(5)
+})
 
 test("explains browser network failures", () => {
   expect(describeError(new TypeError("Failed to fetch"))).toContain("Check your connection")

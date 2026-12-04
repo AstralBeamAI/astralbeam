@@ -45,7 +45,7 @@ In JavaScript, call the mount handle's `update(options)` to change presentation 
 
 Selecting a reply fills an empty draft and keeps its attachments. Hover or focus a label to preview a message that differs from the label. On touchscreens, tap a reply to review and edit it in the composer before sending. Generated replies appear beneath the latest completed turn when that turn is present in the loaded history. Generated replies require server support and can add a model call to a turn. A host tool named `suggest_replies` takes precedence. Set `quickReplies={false}` to disable them.
 
-For empty-chat starters, supply one to three choices with labels up to 48 characters and messages up to 1,000. A custom `empty` slot replaces the starters.
+For empty-chat starters, supply one to three choices with labels up to 48 characters and messages up to 1,000. You can update them as the host page changes, for example when a user opens an issue or completes the last task. An existing draft takes precedence. A custom `empty` slot replaces the starters.
 
 ```tsx
 <AstralBeamChat

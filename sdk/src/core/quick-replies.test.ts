@@ -66,6 +66,16 @@ test("only the platform quick reply tool supplies presentation data", () => {
   expect(collectQuickReplies([user, { ...decision, parts: [mcpCall] }, answer])).toBeUndefined()
 })
 
+test("visually identical labels produce one choice and preserve its draft formatting", () => {
+  const text = "Review these tasks:\n\n- First\n- Second"
+  expect(
+    readQuickReplies([
+      { label: "  Review\n tasks", text },
+      { label: "Review tasks", text: "List every task." },
+    ]),
+  ).toEqual([{ label: "Review tasks", text }])
+})
+
 test("Unicode reply limits count code points", () => {
   const atLimit = { label: "🙂".repeat(48), text: "🙂".repeat(1_000) }
   expect(readQuickReplies([atLimit])).toEqual([atLimit])

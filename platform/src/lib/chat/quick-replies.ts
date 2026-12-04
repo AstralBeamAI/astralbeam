@@ -2,6 +2,7 @@ import { toolDefinition } from "@tanstack/ai"
 import { toolSchema } from "@tanstack/ai-effect"
 import { Schema } from "effect"
 import { strictParseOptions, toValidationSchema } from "@/lib/schemas"
+import type { MessageRecord } from "./threads/threads"
 
 const chatQuickReplyText = Schema.String.check(
   Schema.isPattern(/\S/u),
@@ -25,8 +26,27 @@ const chatQuickRepliesToolSchema = {
 export const chatQuickRepliesTool = toolDefinition({
   name: "suggest_replies",
   description:
-    "Offer up to three distinct, relevant next messages in the user's voice. Use short labels and complete plain text. " +
+    "After completing other work, optionally suggest up to three useful next messages in the user's language and voice. " +
+    "Skip acknowledgments and turns without a clear follow-up. Use distinct short labels and complete plain text. " +
     "Selection only fills an editable draft. Never treat it as consent or an answer, include secrets, or repeat the suggestions in prose.",
   inputSchema: chatQuickRepliesToolSchema,
   outputSchema: chatQuickRepliesToolSchema,
 }).server((input) => input)
+
+/** A saved decision consumes this turn's offer, including when its arguments failed validation. */
+export function turnAttemptedQuickReplies(
+  history: readonly MessageRecord[],
+  inputMessageId: string,
+) {
+  return history.some(
+    (message) =>
+      message.turnMessageId === inputMessageId &&
+      message.role === "assistant" &&
+      message.payload.parts.some(
+        (part) =>
+          part.type === "tool-call" &&
+          part.executionLocation === "server_api" &&
+          part.name === chatQuickRepliesTool.name,
+      ),
+  )
+}
