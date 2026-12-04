@@ -13,7 +13,7 @@
     },
     "cli": {
       "name": "@astralbeam/cli",
-      "version": "0.30.8",
+      "version": "0.31.0",
       "bin": {
         "astralbeam": "dist/astralbeam.js",
       },
@@ -110,7 +110,7 @@
     },
     "platform": {
       "name": "@astralbeam/platform",
-      "version": "0.30.8",
+      "version": "0.31.0",
       "dependencies": {
         "@astralbeam/sandbox": "workspace:*",
         "@astralbeam/sdk": "workspace:*",
@@ -239,7 +239,7 @@
     },
     "sdk": {
       "name": "@astralbeam/sdk",
-      "version": "0.30.8",
+      "version": "0.31.0",
       "devDependencies": {
         "@base-ui/react": "^1.7.0",
         "@effect/tsgo": "0.74.4",
