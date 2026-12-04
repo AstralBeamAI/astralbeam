@@ -111,6 +111,7 @@ export interface PendingSubmission {
   key: string
   content: string | MultimodalContent
   tools: Array<Record<string, unknown>>
+  quickReplies?: true | undefined
   clientId: string
   dispatchedAt: number
   draftFileIds?: readonly string[] | undefined

@@ -151,6 +151,7 @@ test.each([false, true])(
     const content = { id: "original", content: "Keep my original intent" }
     const original = createTestSession({
       threadId: threadA,
+      quickReplies: true,
       tools: { summarize: { description: "Summarize text", execute: () => null } },
     })
     await vi.waitFor(() => expect(original.getState().thread?.id).toBe(threadA))

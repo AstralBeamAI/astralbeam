@@ -70,6 +70,11 @@ import {
   USAGE_LIMIT_REACHED_EVENT,
 } from "./protocol.ts"
 import { collectSandboxActivity } from "./sandbox.ts"
+import {
+  canOfferQuickReplies,
+  collectQuickReplies,
+  type ChatQuickReplies,
+} from "./quick-replies.ts"
 import { validateParameters } from "./schema.ts"
 import type { RenderWidgetInput, SandboxActivity, SandboxStatus } from "./types.ts"
 import {
@@ -130,7 +135,14 @@ export interface ChatSubmissionCallbacks {
  */
 export interface AstralBeamChatCoreOptions extends Pick<
   MountAstralBeamChatOptions,
-  "agentId" | "apiUrl" | "fetchAstralBeamToken" | "tools" | "debug" | "threadId" | "placementKey"
+  | "agentId"
+  | "apiUrl"
+  | "fetchAstralBeamToken"
+  | "tools"
+  | "debug"
+  | "threadId"
+  | "placementKey"
+  | "quickReplies"
 > {
   /** Widgets declared to the agent, without a `render`; `onRenderWidget` is asked to draw them. */
   widgets?: Record<string, WidgetDeclaration> | undefined
@@ -159,6 +171,7 @@ export const CORE_OPTION_KEYS = Object.keys({
   onRenderWidget: true,
   streamCallbacks: true,
   debug: true,
+  quickReplies: true,
 } satisfies Record<keyof AstralBeamChatCoreOptions, true>) as ReadonlyArray<
   keyof AstralBeamChatCoreOptions
 >
@@ -196,6 +209,8 @@ export interface ChatSubmission {
 
 export interface AstralBeamChatState {
   messages: ChatClientSnapshot["messages"]
+  /** Suggestions from the latest durably completed turn. Selection only fills a UI draft. */
+  quickReplies: ChatQuickReplies | undefined
   /** The run status: "ready", "submitted", "streaming", or "error". */
   status: ChatClientState
   /** The latest failure outside a submission, such as history loading or a failed reply. */
@@ -304,6 +319,7 @@ export function createAstralBeamChat(
   const widgetOptions = () => view?.options ?? live
   let state: AstralBeamChatState = {
     messages: [],
+    quickReplies: undefined,
     status: "ready",
     error: undefined,
     auth: { status: "loading" },
@@ -351,6 +367,10 @@ export function createAstralBeamChat(
   // and a replaced client's reports never reach it.
   let clientStatus: ChatClientState = "ready"
   let operation: Operation | undefined
+  const repliesByMessages = new WeakMap<
+    AstralBeamChatState["messages"],
+    ChatQuickReplies | undefined
+  >()
   const update = (next: Partial<AstralBeamChatState>) => {
     const status =
       operation || submission?.phase === "submitting"
@@ -359,6 +379,11 @@ export function createAstralBeamChat(
           : "submitted"
         : clientStatus
     state = { ...state, ...next, status, history: historyRead?.phase ?? "idle" }
+    if (live.quickReplies === true && canOfferQuickReplies(state)) {
+      if (!repliesByMessages.has(state.messages))
+        repliesByMessages.set(state.messages, collectQuickReplies(state.messages))
+      state.quickReplies = repliesByMessages.get(state.messages)
+    } else state.quickReplies = undefined
     for (const listener of listeners) listener()
   }
   const currentAuthority = (owner: ClientAuthority) =>
@@ -895,6 +920,7 @@ export function createAstralBeamChat(
         ? owner.submission
         : undefined
     const previous = sent?.delivery
+    const quickReplies = previous ? previous.quickReplies === true : live.quickReplies === true
     if (sent) {
       if (retryExpired(sent.delivery)) throw new Error(EXPIRED_RETRY)
       owner.clientId = previous?.clientId ?? clientId
@@ -907,6 +933,7 @@ export function createAstralBeamChat(
         tools: previous?.tools ?? body.tools,
         forwardedProps: {
           ...body.forwardedProps,
+          ...(quickReplies ? { quickReplies: true } : {}),
           clientId: owner.clientId,
           clientMessageId: sent.id,
         },
@@ -959,6 +986,7 @@ export function createAstralBeamChat(
     if (sent && !previous) {
       const scope = pendingScope(thread.id)
       const dispatch = {
+        ...(quickReplies ? { quickReplies: true as const } : {}),
         tools: body.tools,
         clientId,
         dispatchedAt: Date.now(),
@@ -1099,9 +1127,10 @@ export function createAstralBeamChat(
             interrupts: null,
             page: { truncated: false },
           })
-        // The latest full read owns thread-wide state. An older page only adds its messages, and a
-        // newer full read supersedes it. A client's work stays valid until that client is replaced.
+        // A newer full read supersedes earlier reads. An older page can refresh access only
+        // while the selected thread and its operations are unchanged.
         const older = options?.before !== undefined
+        const threadAtStart = state.thread
         const owner = older ? historyRead?.owner : { client: next, selection: selectionGeneration }
         const currentRead = () =>
           owner !== undefined && historyRead?.owner === owner && currentAuthority(owner)
@@ -1128,6 +1157,30 @@ export function createAstralBeamChat(
             history = { ...earlier, messages: [...earlier.messages, ...history.messages] }
           }
           if (!currentRead()) throw new DOMException("Conversation changed", "AbortError")
+          // A changed grant or revision invalidates the displayed head. The full read owns
+          // current access and tool state. Close a revoked writer's controls immediately.
+          if (
+            older &&
+            threadAtStart &&
+            threadAtStart === state.thread &&
+            !operation &&
+            submission?.phase !== "submitting" &&
+            (history.thread.version > threadAtStart.version ||
+              history.thread.role !== threadAtStart.role ||
+              history.thread.writer_active !== threadAtStart.writerActive ||
+              history.pendingInteractions.length !== state.pendingInteractions.length ||
+              history.pendingInteractions.some(
+                (grant, index) =>
+                  grant.responseTargetId !== state.pendingInteractions[index]?.responseTargetId,
+              ))
+          ) {
+            if (history.thread.role === "viewer") {
+              disposeRenders()
+              update({ thread: { ...threadAtStart, role: "viewer" } })
+            }
+            await refreshThread(false)
+            throw new DOMException("Conversation changed", "AbortError")
+          }
           if (!older) retainToolResults(history)
           threadRecords = older ? [...history.messages, ...threadRecords] : history.messages
           const pageIds = new Set(history.messages.map((message) => message.id))
@@ -1817,6 +1870,7 @@ export function createAstralBeamChat(
     },
     updateOptions: (next) => {
       const agent = live.agentId
+      const quickReplies = live.quickReplies
       const apiUrl = live.apiUrl
       const selectedId = live.threadId
       const placementKey = chatPlacementKey(live)
@@ -1846,6 +1900,7 @@ export function createAstralBeamChat(
       } else if (live.threadId !== selectedId) {
         selectConfiguredThread()
       }
+      if (quickReplies !== live.quickReplies) update({})
       if (widgets !== live.widgets || onRenderWidget !== live.onRenderWidget)
         restoreCompletedWidgets(state.messages)
       if (started && (live.agentId !== agent || live.apiUrl !== apiUrl || placementChanged))

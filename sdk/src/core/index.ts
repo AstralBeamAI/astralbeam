@@ -55,3 +55,5 @@ export type {
 export type { WebSource, WebCitation, WebEvidence, WebPartMetadata } from "./web.ts"
 
 export type { McpCatalog, McpConnectionOperation } from "./mcp.ts"
+export type { QuickReply, ChatQuickReplies } from "./quick-replies.ts"
+export { isQuickReplyToolPart } from "./quick-replies.ts"

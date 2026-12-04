@@ -72,6 +72,12 @@ Import transcript helpers from `@astralbeam/sdk/core`:
 - `isSettledToolCall`, `lastPartInProgress`, `hasPendingToolRun` for busy states.
 - Protocol names (`RENDER_WIDGET_TOOL`, `ASK_QUESTIONNAIRE_TOOL`, sandbox tool names) for custom renderers.
 
+## Quick replies
+
+Set `quickReplies: true` on `createAstralBeamChat` or `useAstralBeamChat`. When choices are available, `chat.getState().quickReplies` contains the final answer’s `messageId` and a `replies` array. A shared styled view renders these automatically.
+
+In a custom view, render choices below that answer while the draft is empty. On selection, check that the reply set and draft are still current, then copy the reply’s `text` into the composer and focus it. Send only on the user’s normal send action. Use `isQuickReplyToolPart(part)` from the core entry to identify saved suggestion calls. Host tools can use the same name.
+
 ## Saved conversation controls
 
 Open a saved conversation the current user can access:

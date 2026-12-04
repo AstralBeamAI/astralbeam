@@ -29,6 +29,7 @@ import {
   mountAstralBeamChat,
   type MountAstralBeamChatOptions,
   type ParametersSchema,
+  type QuickReply,
   type ToolDefinition,
   type WidgetDefinition as ClientWidgetDefinition,
 } from "@astralbeam/sdk/client"
@@ -52,6 +53,7 @@ export type {
   AstralBeamTokenSource,
   InferParameters,
   ParametersSchema,
+  QuickReply,
   ToolDefinition,
 }
 export { defineTool }
@@ -89,7 +91,8 @@ export function useAstralBeamChat(options: AstralBeamChatCoreOptions): AstralBea
     const previous = watchedRef.current
     watchedRef.current = watched
     if (previous?.every((value, index) => Object.is(value, watched[index]))) return
-    core.updateOptions(options)
+    // The hook receives complete props; an omitted opt-in must clear the previous value.
+    core.updateOptions({ ...options, quickReplies: options.quickReplies })
   })
   useEffect(() => {
     core.start()
@@ -147,6 +150,8 @@ export function AstralBeamChat({
   composerActions,
   emptyHeadline,
   emptyDescription,
+  conversationStarters,
+  quickReplies,
   apiUrl,
   fetchAstralBeamToken,
   tools,
@@ -240,6 +245,8 @@ export function AstralBeamChat({
       showConversationTitle,
       emptyHeadline,
       emptyDescription,
+      conversationStarters,
+      quickReplies,
       colorScheme,
       theme,
       customCss,
@@ -266,6 +273,8 @@ export function AstralBeamChat({
       showConversationTitle,
       emptyHeadline,
       emptyDescription,
+      conversationStarters,
+      quickReplies,
       colorScheme,
       theme,
       customCss,

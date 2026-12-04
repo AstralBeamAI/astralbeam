@@ -54,6 +54,7 @@ export const ChatMessagePayloadSchema = Schema.Struct({
     Schema.makeFilter((parts) => new Set(parts.map((part) => part.id)).size === parts.length),
   ),
   tools: Schema.optional(Schema.Array(Schema.JsonObject)),
+  quickReplies: Schema.optionalKey(Schema.Literal(true)),
   modelMessages: Schema.optional(Schema.Array(Schema.JsonObject)),
   provenance: Schema.optional(Schema.JsonObject),
   invocationId: Schema.optional(Schema.String),

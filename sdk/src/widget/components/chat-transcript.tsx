@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from "react"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import { normalizeToUIMessage, type UIMessage } from "@tanstack/ai-client"
 import { WarningCircleIcon } from "@phosphor-icons/react"
 import { Button } from "@/widget/components/ui/button"
@@ -24,6 +24,7 @@ import { PartErrorBoundary } from "./part-error-boundary.tsx"
 import { UserMessageBody } from "./user-message-body.tsx"
 
 interface ChatTranscriptProps {
+  suggestedReplies?: ReactNode
   readOnly?: boolean | undefined
   messages: readonly UIMessage[]
   submission?: ChatSubmission | undefined
@@ -174,6 +175,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
 })
 
 export function ChatTranscript({
+  suggestedReplies,
   readOnly = false,
   messages,
   submission,
@@ -274,11 +276,12 @@ export function ChatTranscript({
       )
     }
     return (
-      <Empty className="h-full">
+      <Empty className="h-full justify-center-safe overflow-y-auto">
         <EmptyHeader>
           <EmptyTitle>{emptyHeadline ?? DEFAULT_EMPTY_HEADLINE}</EmptyTitle>
           <EmptyDescription>{emptyDescription ?? DEFAULT_EMPTY_DESCRIPTION}</EmptyDescription>
         </EmptyHeader>
+        {suggestedReplies}
       </Empty>
     )
   }
@@ -319,6 +322,7 @@ export function ChatTranscript({
                 onRetrySubmission={message === failedMessage ? onRetrySubmission : undefined}
               />
             ))}
+            {suggestedReplies}
             {(awaitingReply || preparingContext) && (
               <MessageScrollerItem messageId="astralbeam-thinking" className={LATEST_TURN}>
                 <Marker role="status">

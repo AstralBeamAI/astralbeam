@@ -289,6 +289,26 @@ describe("Chat.run", () => {
       }).pipe(Effect.provide(chatTestLayer({ agent: sandboxedAgent, model: CHAT_TEST_MODEL }))),
   )
 
+  it.effect.each([
+    { enabled: false, host: false, expected: "absent" },
+    { enabled: true, host: false, expected: "server" },
+    { enabled: true, host: true, expected: "host" },
+  ])("quick replies: enabled=$enabled, host tool=$host", ({ enabled, host, expected }) =>
+    Effect.gen(function* () {
+      const events = yield* runChat({
+        forwardedProps: { quickReplies: enabled },
+        tools: host
+          ? [{ name: "suggest_replies", description: "Existing host tool", parameters: {} }]
+          : [],
+      })
+      yield* Stream.runCollect(Stream.take(events, 1))
+      const tool = chatRunTest.options[0]!.tools.find(
+        (candidate) => candidate.name === "suggest_replies",
+      )
+      assert.strictEqual(tool ? (tool.execute ? "server" : "host") : "absent", expected)
+    }).pipe(Effect.provide(chatTestLayer({ agent: sandboxedAgent, model: CHAT_TEST_MODEL }))),
+  )
+
   it.effect.each([true, false])(
     "suppresses tools only for this turn's unknown outcome: %s",
     (ownTurn) =>
