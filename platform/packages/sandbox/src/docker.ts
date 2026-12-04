@@ -1,10 +1,13 @@
 import { dockerSandbox, type DockerSandboxConfig } from "@tanstack/ai-sandbox-docker"
 import Dockerode from "dockerode"
-import { SandboxConnection, dockerAvailable } from "./checks.ts"
+import { assertDockerTransportSupported, SandboxConnection, dockerAvailable } from "./checks.ts"
 
 export class DockerSandbox extends SandboxConnection {
   constructor(config: DockerSandboxConfig) {
-    super(() => dockerSandbox(config))
+    super(() => {
+      assertDockerTransportSupported(config.dockerodeOptions?.protocol)
+      return dockerSandbox(config)
+    })
   }
 
   static override available(): Promise<boolean> {
@@ -12,6 +15,7 @@ export class DockerSandbox extends SandboxConnection {
   }
 
   static async prepareImage(image: string): Promise<void> {
+    assertDockerTransportSupported()
     const docker = new Dockerode()
     try {
       await docker.getImage(image).inspect()
