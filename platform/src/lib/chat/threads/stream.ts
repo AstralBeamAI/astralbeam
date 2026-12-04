@@ -29,6 +29,7 @@ import { modelUsageCost } from "@/lib/model-providers/usage-cost"
 import type { ChatThreads } from "./threads"
 import type { ChatMessagePayload, ChatWriterClaim } from "./schemas"
 import { chatStoredJson, chatPublicParts } from "./projection"
+import { chatQuickRepliesTool } from "../quick-replies"
 
 const CHAT_THREAD_EVENT = `${APP_HANDLE}_thread`
 
@@ -51,7 +52,7 @@ interface ManagedChatStreamOptions {
     execute?: Tool["execute"]
     metadata?: Readonly<Record<string, unknown>> | undefined
   }>
-  readonly model: ChatModelConfiguration
+  readonly model: Pick<ChatModelConfiguration, "providerId" | "providerType" | "api" | "modelId">
   readonly pricing?: ModelConfiguration | null | undefined
   readonly contextKey?: () => string | undefined
   readonly agentId: string
@@ -102,6 +103,8 @@ function managedToolPart(
 ) {
   const nativeId = Schema.decodeUnknownSync(Schema.String)(part.id)
   const tool = state.tools.find((candidate) => candidate.name === part.name)
+  // Checkpointing precedes validation. The built-in keeps its JSON-encoded arguments.
+  if (tool === chatQuickRepliesTool) delete part.input
   const browser = tool !== undefined && !tool.execute
   const toolPartId = managedPartId(state.partIds, `tool:${nativeId}`)
   return {
@@ -181,7 +184,7 @@ function managedAssistantPayload(
     .flatMap((model) => modelMessagesToUIMessages([model]))
     .flatMap((message) =>
       message.parts.map((part) => {
-        const json = { ...chatStoredJson(part) }
+        const json = chatStoredJson(part)
         if (part.type === "tool-call") {
           if (!isProviderExecutedToolCall(part)) return managedToolPart(options, state, json)
           return {

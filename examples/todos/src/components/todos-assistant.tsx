@@ -4,10 +4,38 @@ import { TodoCard } from "@/components/todo-card.tsx"
 import { useTodos } from "@/hooks/use-todos.ts"
 import { ASTRALBEAM_API_URL, CHAT_AGENT_ID, CHAT_TITLE } from "@/lib/config.ts"
 
+const openTaskStarters = [
+  { label: "Review my tasks", text: "Show me my open tasks and their current status." },
+  {
+    label: "Help me prioritize",
+    text: "Help me decide which of my open tasks to tackle next.",
+  },
+  {
+    label: "Suggest a plan",
+    text: "Suggest a plan for my open tasks. Show me the plan before changing anything.",
+  },
+] as const
+
+const planningStarters = [
+  {
+    label: "Plan my next tasks",
+    text: "Ask me about my next goal and help me break it into tasks.",
+  },
+] as const
+const completedTaskStarters = [
+  { label: "Recap completed tasks", text: "Summarize the tasks I've completed." },
+  ...planningStarters,
+] as const
+
 export function TodosAssistant(
   props: Pick<ComponentProps<typeof AstralBeamChat>, "colorScheme" | "theme" | "debug" | "onClose">,
 ) {
   const { todos, getTodos, createTodo, updateTodo, deleteTodo, toggleTodo } = useTodos()
+  const conversationStarters = todos.some((todo) => !todo.completed)
+    ? openTaskStarters
+    : todos.length
+      ? completedTaskStarters
+      : planningStarters
   const sidebar = useRef<HTMLElement>(null)
   const resizeContainer = useCallback(() => sidebar.current?.parentElement ?? null, [])
   const tools: Record<string, ToolDefinition> = {
@@ -71,6 +99,7 @@ export function TodosAssistant(
         resizeContainer={resizeContainer}
         emptyHeadline="What would you like to get done?"
         emptyDescription="Try asking to list your tasks, add a new task, or mark one complete."
+        conversationStarters={conversationStarters}
         tools={tools}
         widgets={{
           todoCard: {

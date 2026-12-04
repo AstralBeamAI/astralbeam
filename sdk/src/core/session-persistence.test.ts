@@ -265,6 +265,7 @@ test.each(["unchanged", "viewer", "deleted"] as const)("uncertain replay: %s", a
   })
   const chat = createTestSession({
     threadId: thread.id,
+    quickReplies: true,
   })
   const onAccepted = vi.fn()
   await vi.waitFor(() => expect(chat.getState().thread?.id).toBe(thread.id))
@@ -277,6 +278,7 @@ test.each(["unchanged", "viewer", "deleted"] as const)("uncertain replay: %s", a
   expect(edited).toMatchObject({ phase: "refused", content: "Edited uncertain input" })
   expect(edited.error?.message).toContain(downgraded ? denied : "acceptance is unconfirmed")
   chat.updateOptions({
+    quickReplies: false,
     tools: { changed: { description: "Changed declaration", execute: () => null } },
   })
   await chat.retry()
@@ -285,6 +287,8 @@ test.each(["unchanged", "viewer", "deleted"] as const)("uncertain replay: %s", a
   expect(sent[1]?.key).toBe(sent[0]?.key)
   expect(sent[1]?.body.messages).toHaveLength(1)
   expect(sent[1]?.body.tools).toEqual(sent[0]?.body.tools)
+  expect(sent[0]?.body.forwardedProps.quickReplies).toBe(true)
+  expect(sent[1]?.body.forwardedProps.quickReplies).toBe(true)
   expect(chat.getState().submission?.phase).toBe("accepted")
   expect(chat.getState().error).toBeUndefined()
   expect(onAccepted).toHaveBeenCalledOnce()
@@ -294,6 +298,7 @@ test.each(["unchanged", "viewer", "deleted"] as const)("uncertain replay: %s", a
   expect(JSON.stringify(sent.at(-1)?.body.tools) === JSON.stringify(sent[0]?.body.tools)).toBe(
     downgraded,
   )
+  expect(sent[2]?.body.forwardedProps.quickReplies).toBeUndefined()
   expect(another.error?.message).toBe(downgraded ? denied : undefined)
 })
 
@@ -1196,10 +1201,12 @@ test("a browser tool and widget can continue through consecutive committed turns
 
 test("older history is requested explicitly and rejoins tool results across page boundaries", async () => {
   const pages: string[] = []
+  const replies = [{ label: "Explain", text: "Explain the result." }]
   const assistant = savedAssistantMessage({
     id: "part",
     toolCallId: "call",
-    name: "change_data",
+    name: "suggest_replies",
+    executionLocation: "server_api",
   })
   const result = {
     id: "result",
@@ -1207,13 +1214,21 @@ test("older history is requested explicitly and rejoins tool results across page
     created_at: thread.created_at,
     source_assistant_message_id: "assistant",
     source_tool_part_id: "part",
-    parts: [{ type: "tool-result", outcome: "succeeded", output: { complete: true } }],
+    parts: [{ type: "tool-result", outcome: "succeeded", output: { replies } }],
   }
   const user = {
     id: "user",
     role: "user",
+    turn_state: "completed",
     created_at: thread.created_at,
     parts: [{ type: "text", content: "Latest" }],
+  }
+  const answer = {
+    ...assistant,
+    id: "answer",
+    state: "complete",
+    turn_message_id: user.id,
+    parts: [],
   }
   stubSessionFetch((input: string | URL) => {
     const url = new URL(input)
@@ -1221,8 +1236,8 @@ test("older history is requested explicitly and rejoins tool results across page
       pages.push(url.search)
       return sessionResponse(
         url.searchParams.has("page_after")
-          ? page([assistant])
-          : { ...page([result, user]), page_after: "older" },
+          ? page([user, { ...assistant, turn_message_id: user.id }])
+          : { ...page([result, answer]), page_after: "older" },
       )
     }
     if (url.pathname.endsWith("/threads"))
@@ -1231,16 +1246,25 @@ test("older history is requested explicitly and rejoins tool results across page
   })
   const chat = createTestSession({
     threadId: thread.id,
+    quickReplies: true,
   })
   await vi.waitFor(() => expect(chat.getState().thread).toBeDefined())
   expect(pages).toHaveLength(1)
-  expect(chat.getState().messages.map((message) => message.id)).toEqual(["user"])
+  expect(chat.getState().messages.map((message) => message.id)).toEqual(["answer"])
+  expect(chat.getState().quickReplies).toBeUndefined()
   await chat.loadOlderMessages()
   expect(pages).toHaveLength(2)
-  expect(chat.getState().messages.map((message) => message.id)).toEqual(["assistant", "user"])
-  expect(chat.getState().messages[0]?.parts[0]).toMatchObject({
+  expect(chat.getState().messages.map((message) => message.id)).toEqual([
+    "user",
+    "assistant",
+    "answer",
+  ])
+  expect(chat.getState().quickReplies?.replies).toEqual(replies)
+  chat.updateOptions({ quickReplies: false })
+  expect(chat.getState().quickReplies).toBeUndefined()
+  expect(chat.getState().messages[1]?.parts[0]).toMatchObject({
     state: "complete",
-    output: { complete: true },
+    output: { replies },
   })
   expect(chat.getState().messagesCursor).toBeUndefined()
 })
@@ -1810,12 +1834,16 @@ test.each(["history", "thread", "restarted history"] as const)(
   },
 )
 
-test("an older page adds its messages without replacing the latest thread state", async () => {
+test.each(["unchanged", "downgraded", "newer"])("pagination with a %s thread", async (change) => {
+  let paged = false
   const current = { ...thread, title: "Current title", version: 4 }
   stubSessionFetch((input: string | URL) => {
     const url = new URL(input)
     if (url.pathname.endsWith("/config")) return sessionResponse({ attachments: true })
     const older = url.searchParams.has("page_after")
+    if (older) paged = true
+    const role = paged && change === "downgraded" ? "viewer" : "manager"
+    const version = paged && change === "newer" ? 5 : older ? 1 : current.version
     const message = (id: string) => ({
       id,
       role: "user",
@@ -1824,15 +1852,21 @@ test("an older page adds its messages without replacing the latest thread state"
     })
     return sessionResponse({
       ...page([message(older ? "older" : "latest")]),
-      thread: older ? { ...thread, title: "Stale title", version: 1 } : current,
+      thread: { ...current, title: older ? "Stale title" : current.title, role, version },
       page_after: older ? null : "earlier",
     })
   })
   const chat = createTestSession({ threadId: thread.id })
   await vi.waitFor(() => expect(chat.getState().thread?.version).toBe(4))
   await chat.loadOlderMessages()
-  expect(chat.getState().messages.map((message) => message.id)).toEqual(["older", "latest"])
-  expect(chat.getState().thread).toMatchObject({ title: "Current title", version: 4 })
+  expect(chat.getState().messages.map((message) => message.id)).toEqual(
+    change === "unchanged" ? ["older", "latest"] : ["latest"],
+  )
+  expect(chat.getState().thread).toMatchObject({
+    title: "Current title",
+    version: change === "newer" ? 5 : 4,
+    role: change === "downgraded" ? "viewer" : "manager",
+  })
 })
 
 test.each(["account", "api", "dispose"] as const)(

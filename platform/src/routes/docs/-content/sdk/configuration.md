@@ -26,6 +26,8 @@ In JavaScript, call the mount handle's `update(options)` to change presentation 
 | `resizeContainer` | mount's parent | `() => HTMLElement \| null` returning the stable container that limits available width |
 | `showConversationTitle` | `false` | Shows a bar under the header with a titled conversation's title and a menu to rename, delete, or copy it as Markdown |
 | `emptyHeadline`, `emptyDescription` | generic copy | Headline and subtitle of the empty transcript |
+| `conversationStarters` | none | Up to three `{ label, text }` starter messages in an empty conversation |
+| `quickReplies` | `true` for owned widgets | Allow optional generated reply chips. Set `quickReplies: true` on a shared or headless session to opt in |
 | `colorScheme` | `"system"` | `"light"`, `"dark"`, or follow the OS setting live |
 | `theme` | built-in palette | `{ light, dark }` CSS token overrides, see [Theming](./theming.md) |
 | `customCss` | None | Trusted CSS inside the widget's Shadow DOM, updated without resetting chat |
@@ -38,6 +40,18 @@ In JavaScript, call the mount handle's `update(options)` to change presentation 
 - The SDK appends API paths to `apiUrl`. Updating it clears the previous deployment's local session.
 - Token-source changes apply to the next acquisition. See [Authentication](./authentication.md) for endpoint and callback forms.
 - Saved conversations retain their selected agent. Updating `agentId` switches the default local session. With an explicit `placementKey`, it keeps the selected conversation and applies to new threads.
+
+## Quick replies
+
+Selecting a reply fills an empty draft and keeps its attachments. Hover or focus a label to preview a message that differs from the label. On touchscreens, tap a reply to review and edit it in the composer before sending. Generated replies appear beneath the latest completed turn when that turn is present in the loaded history. Generated replies require server support and can add a model call to a turn. A host tool named `suggest_replies` takes precedence. Set `quickReplies={false}` to disable them.
+
+For empty-chat starters, supply one to three choices with labels up to 48 characters and messages up to 1,000. You can update them as the host page changes, for example when a user opens an issue or completes the last task. An existing draft takes precedence. A custom `empty` slot replaces the starters.
+
+```tsx
+<AstralBeamChat
+  conversationStarters={[{ label: "Review my tasks", text: "Show me my open tasks." }]}
+/>
+```
 
 ## Chat width
 
