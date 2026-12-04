@@ -82,7 +82,7 @@
   },
   "devDependencies": {
     "@base-ui/react": "^1.7.0",
-    "@effect/tsgo": "0.70.0",
+    "@effect/tsgo": "0.74.4",
     "@phosphor-icons/react": "^2.1.10",
     "@shadcn/react": "^0.3.1",
     "@tailwindcss/cli": "^4.3.3",
@@ -110,8 +110,7 @@
     "knip": "^6.32.2",
     "orval": "^8.46.0",
     "oxfmt": "^0.70.0",
-    "oxlint": "1.92.0",
-    "oxlint-tsgolint": "7.0.2006",
+    "oxlint": "1.96.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "shadcn": "^4.21.5",

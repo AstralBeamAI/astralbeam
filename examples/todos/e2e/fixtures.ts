@@ -18,9 +18,8 @@ export const test = base.extend<{ todos: TodosPage; chat: ChatWidget }>({
     await todos.open()
     await provide(todos)
   },
-  chat: async ({ page, todos }, provide) => {
-    // Depends on `todos` so the page is open and the widget has begun its token request.
-    void todos
+  // Depends on `todos` so the page is open and the widget has begun its token request.
+  chat: async ({ page, todos: _todos }, provide) => {
     await provide(chatWidget(page))
   },
 })
