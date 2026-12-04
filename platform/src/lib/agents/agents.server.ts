@@ -56,12 +56,7 @@ export type AgentSandboxProvider = typeof AgentSandboxProviderSchema.Type & {
 }
 
 /** The agent policy a chat run reads before resolving its selected model. */
-export type ChatAgent = Readonly<
-  Pick<
-    typeof agent.$inferSelect,
-    "id" | "systemPrompt" | "attachmentsEnabled" | "webAccessEnabled" | "sandboxProviderId"
-  >
->
+export type ChatAgent = Readonly<Effect.Success<ReturnType<typeof Agents.Service.resolveForChat>>>
 
 const DefaultAgentConfigurationSchema = Schema.NullOr(
   Schema.Struct({ defaultAgentId: Schema.NullOr(UuidV7Schema) }),

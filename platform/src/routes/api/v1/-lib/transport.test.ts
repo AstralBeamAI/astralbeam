@@ -1208,7 +1208,9 @@ describe("REST API through the Effect Fetch handler", () => {
         expect(response.status).toBe(status)
         expect(response.headers.get("content-type")).toContain("application/problem+json")
         expect(response.headers.get("access-control-allow-origin")).toBe("*")
-        expect(await response.json()).toMatchObject({ status })
+        expect(await response.json()).toMatchObject(
+          status === 415 ? { status, detail: "Use application/json." } : { status },
+        )
       }
     }
     restTestState.agent.mockReturnValue(Effect.fail(new ChatAgentNotFound()))

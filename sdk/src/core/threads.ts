@@ -1,7 +1,12 @@
 import type { UIMessage } from "@tanstack/ai-client"
 import type { JwtOptions } from "../api/api.ts"
 import type { MountAstralBeamChatOptions } from "../lib/types.ts"
-import { listChatMessages, type ChatHistoryPageEncodedMessagesItem } from "../api/generated/api.ts"
+import {
+  getThreadAttachment,
+  listChatMessages,
+  type ChatHistoryPageEncodedMessagesItem,
+  type GetThreadAttachmentParams,
+} from "../api/generated/api.ts"
 
 /** A saved conversation visible to the signed-in tenant user. */
 export interface ChatThread {
@@ -81,6 +86,18 @@ export function threadFromRecord(
 
 export function savedToolCallId(messageId: string, partId: string, targetId?: string | null) {
   return `saved:${messageId}:${partId}${targetId ? `:${targetId}` : ""}`
+}
+
+export async function loadThreadFile(
+  params: GetThreadAttachmentParams,
+  auth: JwtOptions,
+  preview = false,
+) {
+  const response = await getThreadAttachment(params, {
+    ...auth,
+    headers: preview ? { "X-File-Preview": "true" } : {},
+  })
+  return response.blob()
 }
 
 export async function loadThreadMessages(

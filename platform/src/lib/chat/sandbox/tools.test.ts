@@ -7,7 +7,7 @@ import { Context, Effect } from "effect"
 import { afterAll, assert, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { CHAT_SANDBOX_MAX_ARTIFACT_BYTES } from "./constants.ts"
-import { clampSandboxText, createChatSandboxTools } from "./tools.ts"
+import { createChatSandboxTools } from "./tools.ts"
 
 const execSandboxTestFile = promisify(execFile)
 let workspace: string
@@ -24,7 +24,7 @@ beforeAll(async () => {
 afterAll(() => rm(workspace, { recursive: true, force: true }))
 
 function sandboxToolsFixture() {
-  const fs = { read: vi.fn() }
+  const fs = { read: vi.fn(), list: vi.fn<SandboxHandle["fs"]["list"]>() }
   const exec = vi.fn(async (command: string, options?: ProcessOptions) => {
     const output = await execSandboxTestFile("sh", ["-c", command], {
       cwd: options?.cwd ?? workspace,
@@ -44,7 +44,7 @@ function sandboxToolsFixture() {
   const tools = createChatSandboxTools({
     session: { acquire: () => Effect.succeed(handle), prepareUploads: () => Effect.void },
     services: Context.empty(),
-    publishArtifact: () => Effect.succeed("stored-file"),
+    publishArtifact: () => Effect.undefined,
   })
   return {
     fs,
@@ -135,13 +135,23 @@ describe("sandbox file tools", () => {
   })
 })
 
-describe("clampSandboxText", () => {
-  it("elides the middle so a failing command's last line survives", () => {
-    const clamped = clampSandboxText(`${"a".repeat(50)}THE-ERROR`, 20)
-    expect(clamped.truncated).toBe(true)
-    expect(clamped.text).toContain("characters omitted")
-    expect(clamped.text.endsWith("THE-ERROR")).toBe(true)
-  })
+it("bounds directory listings and exposes only filenames and types", async () => {
+  const { fs, tool } = sandboxToolsFixture()
+  const entries = Array.from({ length: 201 }, (_, i) => ({
+    name: String(i),
+    path: `${workspace}/${i}`,
+    type: "file" as const,
+  }))
+  const firstPage = entries.slice(0, 200)
+  fs.list.mockResolvedValueOnce(firstPage).mockResolvedValueOnce(entries)
+  const list = tool("list_files")
+  const expected = {
+    path: workspace,
+    relativePath: ".",
+    entries: firstPage.map(({ name, type }) => ({ name, type })),
+  }
+  await expect(list.execute({}, undefined)).resolves.toEqual({ ...expected, truncated: false })
+  await expect(list.execute({}, undefined)).resolves.toEqual({ ...expected, truncated: true })
 })
 
 it.each([
@@ -153,7 +163,8 @@ it.each([
   "publishes only readable artifacts within the size limit: %j",
   async ({ size, bytes, reads, published }) => {
     const readBytes = vi.fn(() => Promise.resolve(new Uint8Array(bytes)))
-    const publish = vi.fn(() => Effect.succeed("stored-file"))
+    const file = { fileId: "stored-file", mimeType: "application/octet-stream", size: bytes }
+    const publish = vi.fn(() => Effect.succeed(file))
     const lstat = vi.fn((_path: string, _options?: SandboxFsOptions) =>
       size instanceof Error ? Promise.reject(size) : Promise.resolve({ type: "file", size }),
     )
@@ -172,13 +183,15 @@ it.each([
     expect(publish).toHaveBeenCalledTimes(published ? 1 : 0)
     expect(lstat.mock.calls[0]?.[0]).toBe("/workspace/result.txt")
     expect(lstat.mock.calls[0]?.[1]?.signal).toBeInstanceOf(AbortSignal)
-    expect(result).toHaveProperty(
-      published ? "fileId" : "refusal",
+    expect(result).toEqual(
       published
-        ? "stored-file"
-        : size instanceof Error
-          ? "The file could not be read. Check the path with sandbox_list_files."
-          : `Artifacts are limited to ${CHAT_SANDBOX_MAX_ARTIFACT_BYTES} bytes. Compress or split the file.`,
+        ? { path: "/workspace/result.txt", relativePath: "result.txt", ...file }
+        : {
+            refusal:
+              size instanceof Error
+                ? "The file could not be read. Check the path with sandbox_list_files."
+                : `Artifacts are limited to ${CHAT_SANDBOX_MAX_ARTIFACT_BYTES} bytes. Compress or split the file.`,
+          },
     )
   },
 )

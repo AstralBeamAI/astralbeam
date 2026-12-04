@@ -30,6 +30,7 @@ import {
   type MountAstralBeamChatOptions,
   type ParametersSchema,
   type ToolDefinition,
+  type ToolExecutionContext,
   type WidgetDefinition as ClientWidgetDefinition,
 } from "@astralbeam/sdk/client"
 // A constant-only module, safe to import relatively: it pulls no React into this entry.
@@ -53,6 +54,7 @@ export type {
   InferParameters,
   ParametersSchema,
   ToolDefinition,
+  ToolExecutionContext,
 }
 export { defineTool }
 

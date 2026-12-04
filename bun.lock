@@ -225,6 +225,7 @@
     },
     "platform/packages/sandbox": {
       "name": "@astralbeam/sandbox",
+      "version": "0.0.0",
       "devDependencies": {
         "@tanstack/ai-sandbox": "1.3.0",
         "@tanstack/ai-sandbox-daytona": "^1.0.1",

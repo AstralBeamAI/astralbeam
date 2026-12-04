@@ -11,7 +11,7 @@ import { CHAT_ATTACHMENT_UPLOAD_DIRECTORY } from "../attachments/constants"
 import { CHAT_SANDBOX_FILE_TIMEOUT_MS } from "./constants"
 import { makeChatSandboxLeases } from "./leases"
 import { chatSandboxCall, logChatSandboxFailure } from "./operations"
-import { ChatSandboxConfigurationUnreadable, ChatSandboxUnavailable } from "./errors.ts"
+import { ChatSandboxUnavailable } from "./errors.ts"
 import { chatPrincipalScope } from "../identity"
 import type { ChatAttachmentSource } from "../attachments/types"
 import type { ChatPrincipal } from "../types"
@@ -69,7 +69,7 @@ export class ChatSandboxes extends Context.Service<
     /** Resolves the agent's stored provider into a run's session without provisioning anything. */
     readonly session: (
       input: ChatSandboxSessionInput,
-    ) => Effect.Effect<ChatSandboxSession, ChatSandboxConfigurationUnreadable, Scope.Scope>
+    ) => Effect.Effect<ChatSandboxSession | null, never, Scope.Scope>
   }
 >()("astralbeam/chat/ChatSandboxes") {
   static readonly layerNoDeps = Layer.effect(
@@ -165,7 +165,7 @@ export class ChatSandboxes extends Context.Service<
             Effect.annotateLogs({ reason: errorReason(error) }),
           ),
         ),
-        Effect.mapError(() => new ChatSandboxConfigurationUnreadable()),
+        Effect.orElseSucceed(() => null),
       )
 
       return ChatSandboxes.of({ session })
