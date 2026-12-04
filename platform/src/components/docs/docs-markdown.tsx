@@ -117,7 +117,13 @@ export function DocsMarkdown({
     ),
     pre: DocsCodeBlock,
     "md-comment-component": DocsCodeTabs,
-    "md-tab-panel": ({ children, "data-tab-slug": slug }) => (
+    "md-tab-panel": ({
+      children,
+      "data-tab-slug": slug,
+    }: {
+      children?: ReactNode
+      "data-tab-slug": string
+    }) => (
       <TabsContent value={slug} className="min-w-0 text-base/7 [&>figure>div]:mt-2">
         {children}
       </TabsContent>

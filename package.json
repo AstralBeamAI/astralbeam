@@ -30,12 +30,13 @@
     "build": "bun run build:sdk && bun run build:platform && bun run build:website && bun run build:cli && bun run build:todos && bun run build:linearity",
     "release": "scripts/release.sh",
     "release:minimal": "gh workflow run release.yml --ref main -f minimal=true",
-    "prepare": "bun run --cwd platform effect-tsgo patch --no-typescript --oxlint"
+    "prepare": "bun run --cwd platform effect-tsgo patch --no-typescript --oxlint --tsrs"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.70.0",
+    "@effect/tsgo": "0.74.4",
     "@types/bun": "1.4.4",
-    "oxfmt": "0.73.0"
+    "oxfmt": "0.73.0",
+    "tsrs": "7.1.0-beta.tsrs8"
   },
   "overrides": {
     "@opentelemetry/api": "^1.9.1 <1.10.0",
