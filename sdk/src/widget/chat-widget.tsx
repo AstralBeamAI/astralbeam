@@ -362,9 +362,8 @@ export function ChatWidget({
         onSelect={(text) => {
           const input = composerInput.current
           if (!input || input.value || input.disabled || chat.getState() !== chatState) return
-          if (!composer.fillEmptyDraft(text)) return
           // Fill and focus within the touch gesture so mobile keyboards can open.
-          input.setRangeText(text, 0, 0, "end")
+          if (composer.fillEmptyDraft(text)) input.setRangeText(text, 0, 0, "end")
           input.focus({ preventScroll: true })
         }}
       />

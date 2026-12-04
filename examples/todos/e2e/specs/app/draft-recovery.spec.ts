@@ -171,6 +171,7 @@ test("stale tabs preserve newer files and cannot restore accepted files", async 
   await otherChat.composer().fill("Keep the newer draft")
   await chat.quickReply("Review my tasks").click()
   await expect(chat.composer()).toHaveValue("Keep the newer draft")
+  await expect(chat.composer()).toBeFocused()
 
   const later = { ...note, name: "later.txt" }
   await Promise.all([chat.attach(image), otherChat.attach(later)])
