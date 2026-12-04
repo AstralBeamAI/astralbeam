@@ -1,37 +1,37 @@
 {
-  "version": "0.7.13",
+  "version": "0.7.16",
   "sdk": {
     "name": "microsandbox",
-    "integrity": "sha512-+tt4XK0Lghnfk1ev/+SaSGUwMu1QM5Wuz3+nwSSWGiR6onGM6oD+FORMJ2QV8hl7LpsuIHkNbedQzJFDBjFJLg=="
+    "integrity": "sha512-qSlB+OOb/xZAYkzbnN4ss5BpmSZRaYgm00rg8skWsWrYKhx6jabHYSQmRxo+o0YocOuEAScHMJeBe+vKLQxSqA=="
   },
   "types": {
     "name": "@microsandbox/types",
-    "integrity": "sha512-46PiHv30/FdeES5QHS3T+mwDaBFLiUcUQ9z/RX0I5V1Za55TFtp0gstLZFpQ6mAd3FCXd/KycnGoSFYLs2GboQ=="
+    "integrity": "sha512-T6u/KpX6NJ558uMykhZpM++4XxaUg/zT/5X7dFBp0EZmlygGOIENajQxvls/60nCoWcrs2jce7W7OvKWVB1qnw=="
   },
   "targets": {
     "darwin-arm64": {
       "name": "@superradcompany/microsandbox-darwin-arm64",
-      "integrity": "sha512-j4o5dlEATkJhalKUuvM/CEIE3Q1NaHAi1JG6JafHDk9HMEvSKE0Rh+hAaLI4hURjrduzARTpcAKxPkSoaCG3uw==",
+      "integrity": "sha512-CVfS/ABvHXVkPhdOqQT7vHn8VuanYkS95hUBapFtKg91r89a7G6Bnc/n3ZJm1NqbbeuiLa30Tdku112WCHzu1w==",
       "library": "libkrunfw.5.dylib"
     },
     "linux-x64": {
       "name": "@superradcompany/microsandbox-linux-x64-gnu",
-      "integrity": "sha512-833z4BHBJ5RwbZMHYHIGcxYxhnPGWOi0Lm2Zusu6Kl4taBM+4u76WPudKg246ElJgtPb0UIuwHlIQJA3crRodg==",
+      "integrity": "sha512-K/Odpa+tUXIhKrPk5PqmpaUqeiL6VPlD0QfzVz8fDqzaS6SFVZ8JIVK2QS9J0/2s6b5kVlgRb59FGXi8vHLNCA==",
       "library": "libkrunfw.so.5.6.1"
     },
     "linux-arm64": {
       "name": "@superradcompany/microsandbox-linux-arm64-gnu",
-      "integrity": "sha512-sQQ4MgzbM0yHKwxYuinOxMZgC51QSKaOJLt4iHIhvRLLtACj2K+TsyDmiEoarYVw6tLD9Q18l07uIAQnZ/M3ZQ==",
+      "integrity": "sha512-Qg1jA61ymatA1svOpyjdk6svN7dTnAzfO6yWBuLn81u30IJ4hLlTtSwexTyZdwa1IHzL4U2H/314h+Z1sCFo/A==",
       "library": "libkrunfw.so.5.6.1"
     },
     "win32-x64": {
       "name": "@superradcompany/microsandbox-win32-x64-msvc",
-      "integrity": "sha512-pVOltXMyFQ+cKnnnIfChsMvgmLOguUSMF84ywrrwALB3PNusG4tz9XHxh0UU1YaPi5nyRxpoBcCjGgALHSvhUQ==",
+      "integrity": "sha512-1YU3niRWf+MOt8DqUCd0EnOD1L+xmta62gXXTlm0hjpgQmokPRP2ysMH0U7RxYNayv1OBavE6eo2V/1KH7esGw==",
       "library": "libkrunfw.dll"
     },
     "win32-arm64": {
       "name": "@superradcompany/microsandbox-win32-arm64-msvc",
-      "integrity": "sha512-ggs8eWAQJzrUNYhTpshe0UUgboZsagK9ngwBmeHXY/hW4sogBAgHnz9QJxrf00VWDMNFKSnISgCuQEIqtqLVIA==",
+      "integrity": "sha512-LmRB1go0Ra6kq0FAYU4aFT1t2kcGG9JhEQl1S9NvcpRxeC/JhR8B/ObSci5ssZKZRTfYw+B8MA9ya86e8Uw4Ew==",
       "library": "libkrunfw.dll"
     }
   }
