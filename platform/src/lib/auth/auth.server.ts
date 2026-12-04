@@ -311,6 +311,7 @@ function buildAuth(config: AuthConfig, mailer: Mailer["Service"]) {
           clientId: config.google.clientId,
           mapProfileToUser: (profile) => captureOAuthImage(profile.picture),
           clientSecret: config.google.clientSecret,
+          disableIdTokenSignIn: true,
           disableImplicitSignUp: true,
           requireEmailVerification: true,
         },

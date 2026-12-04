@@ -97,8 +97,15 @@ async function testSandboxConnection(
   }
 }
 
+export function assertDockerTransportSupported(protocol?: string): void {
+  if (protocol === "ssh" || URL.parse(process.env.DOCKER_HOST ?? "")?.protocol === "ssh:") {
+    throw new Error("Docker over SSH requires an OpenSSH-forwarded Unix socket")
+  }
+}
+
 export async function dockerAvailable(): Promise<boolean> {
   try {
+    assertDockerTransportSupported()
     const { default: Dockerode } = await import("dockerode")
     const docker = new Dockerode()
     // Remove this assertion when Dockerode's ping typings accept request options.
