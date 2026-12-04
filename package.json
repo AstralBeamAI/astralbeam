@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "0.74.4",
-    "@types/bun": "1.4.4",
+    "@types/bun": "1.4.5",
     "oxfmt": "0.73.0",
     "tsrs": "7.1.0-beta.tsrs8"
   },
@@ -42,7 +42,7 @@
     "@opentelemetry/api": "^1.9.1 <1.10.0",
     "@opentelemetry/resources@^2": "^2.12.1",
     "@tanstack/ai-sandbox-daytona": {
-      "@daytona/sdk": "^0.227.3"
+      "@daytona/sdk": "^0.234.3"
     },
     "@tanstack/ai-sandbox-docker": {
       "dockerode": "^5.0.1"
@@ -53,13 +53,17 @@
     "@vercel/oidc": {
       "@vercel/cli-config": "^0.3.6"
     },
+    "e2b": {
+      "tar": "^8.1.2"
+    },
     "minimatch@^10": "^11.0.8",
     "seroval-plugins@^1": "^1.8.0",
     "seroval@^1": "^1.8.1",
     "undici@^7": "^7.30.2",
-    "undici@^8": "^8.12.4"
+    "undici@^8": "^8.12.4",
+    "ws@^8": "^8.23.1"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "patchedDependencies": {
     "nitro@3.0.261103-rc": "patches/nitro@3.0.261103-rc.patch",
     "@tanstack/ai-compaction@1.1.0": "patches/@tanstack%2Fai-compaction@1.1.0.patch"
