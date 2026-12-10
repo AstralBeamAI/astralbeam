@@ -1,13 +1,5 @@
 import { sql } from "drizzle-orm"
-import {
-  boolean,
-  check,
-  index,
-  integer,
-  uniqueIndex,
-  primaryKey,
-  snakeCase,
-} from "drizzle-orm/pg-core"
+import { boolean, check, index, integer, uniqueIndex } from "drizzle-orm/pg-core"
 import type { AnyPgColumn, ForeignKeyBuilder } from "drizzle-orm/pg-core"
 import * as Schema from "effect/Schema"
 
@@ -25,10 +17,10 @@ import {
 } from "@/lib/model-providers/schemas.ts"
 import { DisplayNameSchema, UuidV7Schema } from "@/lib/schemas.ts"
 import { AgentSystemPromptSchema } from "@/lib/agents/schemas.ts"
+import { defineTable, primaryKey } from "@/lib/persistence.server"
 
 import {
   caseInsensitiveText,
-  createSelectSchema,
   deferrableForeignKey,
   encryptedJson,
   jsonb,
@@ -67,7 +59,7 @@ export const SandboxProviderCredentialsPayloadSchema = Schema.Struct({
   ),
 )
 
-export const organization = snakeCase.table(
+export const organization = defineTable(
   "organization",
   {
     id: uuidV7(),
@@ -127,7 +119,7 @@ export function tenantUserForeignKey(
   })
 }
 
-export const apiKey = snakeCase.table(
+export const apiKey = defineTable(
   "api_key",
   {
     id: uuidV7(),
@@ -175,33 +167,24 @@ const sandboxProviderColumns = {
   ...timestamps(),
 }
 
-export const sandboxProvider = snakeCase.table(
-  "sandbox_provider",
-  sandboxProviderColumns,
-  (table) => [
-    primaryKey({
-      name: "sandbox_provider_pkey",
-      columns: [table.organizationId, table.id],
-    }),
-    uniqueIndex("sandbox_provider_organization_id_name_uidx").on(table.organizationId, table.name),
-    organizationForeignKey(table),
-  ],
-)
+export const sandboxProvider = defineTable("sandbox_provider", sandboxProviderColumns, (table) => [
+  primaryKey({
+    name: "sandbox_provider_pkey",
+    columns: [table.organizationId, table.id],
+  }),
+  uniqueIndex("sandbox_provider_organization_id_name_uidx").on(table.organizationId, table.name),
+  organizationForeignKey(table),
+])
 
-export const SandboxProviderRowSchema = createSelectSchema(
-  sandboxProvider,
-  sandboxProviderColumns,
-).mapFields(({ credentials: _credentials, ...fields }) => fields)
-
-export const modelProvider = snakeCase.table(
+export const modelProvider = defineTable(
   "model_provider",
   {
     id: uuidV7(),
     organizationId: uuidV7({ generated: false }).notNull(),
-    name: caseInsensitiveText().notNull(),
+    name: caseInsensitiveText({ schema: DisplayNameSchema }).notNull(),
     providerType: text({ enum: ModelProviderFieldsSchema.fields.providerType.literals }).notNull(),
     api: text({ enum: ModelProviderFieldsSchema.fields.api.literals }).notNull(),
-    baseUrl: text().notNull(),
+    baseUrl: text({ schema: ModelProviderFieldsSchema.fields.baseUrl }).notNull(),
     credentials: encryptedJson({ schema: ModelProviderCredentialsPayloadSchema }),
     lockVersion: lockVersion(),
     ...timestamps(),
@@ -213,7 +196,7 @@ export const modelProvider = snakeCase.table(
   ],
 )
 
-export const providerModel = snakeCase.table(
+export const providerModel = defineTable(
   "provider_model",
   {
     id: uuidV7(),
@@ -255,7 +238,7 @@ const agentColumns = {
   ...timestamps(),
 }
 
-export const agent = snakeCase.table("agent", agentColumns, (table) => [
+export const agent = defineTable("agent", agentColumns, (table) => [
   primaryKey({ name: "agent_pkey", columns: [table.organizationId, table.id] }),
   index("agent_organization_id_sandbox_provider_id_idx").on(
     table.organizationId,
@@ -275,9 +258,7 @@ export const agent = snakeCase.table("agent", agentColumns, (table) => [
   organizationForeignKey(table),
 ])
 
-export const AgentRowSchema = createSelectSchema(agent, agentColumns)
-
-export const agentModel = snakeCase.table(
+export const agentModel = defineTable(
   "agent_model",
   {
     id: uuidV7(),
@@ -319,7 +300,7 @@ export const agentModel = snakeCase.table(
   ],
 )
 
-export const organizationConfiguration = snakeCase.table(
+export const organizationConfiguration = defineTable(
   "organization_configuration",
   {
     id: uuidV7(),
@@ -345,7 +326,7 @@ export const organizationConfiguration = snakeCase.table(
   ],
 )
 
-export const tenant = snakeCase.table(
+export const tenant = defineTable(
   "tenant",
   {
     organizationId: uuidV7({ generated: false }).$type<OrganizationId>().notNull(),
@@ -368,7 +349,7 @@ export const tenant = snakeCase.table(
   ],
 )
 
-export const tenantUser = snakeCase.table(
+export const tenantUser = defineTable(
   "tenant_user",
   {
     organizationId: uuidV7({ generated: false }).$type<OrganizationId>().notNull(),
@@ -399,7 +380,7 @@ export const tenantUser = snakeCase.table(
   ],
 )
 
-export const member = snakeCase.table(
+export const member = defineTable(
   "member",
   {
     id: uuidV7(),
@@ -426,7 +407,7 @@ export const member = snakeCase.table(
   ],
 )
 
-export const invitation = snakeCase.table(
+export const invitation = defineTable(
   "invitation",
   {
     id: uuidV7(),

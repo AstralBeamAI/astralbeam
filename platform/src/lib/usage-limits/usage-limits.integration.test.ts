@@ -15,7 +15,7 @@ const usageLimitIntegration = vi.hoisted(() => {
   return { url }
 })
 
-import { getAuthDatabase } from "@/db/database"
+import { Database, getAuthDatabase } from "@/db/database"
 import { organization, tenant, tenantUser, usageLimitCounter } from "@/db/schema"
 import { runAppEffect } from "@/lib/runtime/app-effect.server"
 import type { UsageSubject } from "./counters.ts"
@@ -70,7 +70,10 @@ describe.skipIf(!usageLimitIntegration.url)("usage limit counters", () => {
   function withLimits<A, E>(
     organizationId: string,
     fields: readonly UsageLimitFields[],
-    use: (usageLimits: UsageLimits["Service"], ids: string[]) => Effect.Effect<A, E, UsageLimits>,
+    use: (
+      usageLimits: UsageLimits["Service"],
+      ids: string[],
+    ) => Effect.Effect<A, E, UsageLimits | Database>,
   ) {
     return runAppEffect(
       Effect.gen(function* () {
@@ -85,6 +88,13 @@ describe.skipIf(!usageLimitIntegration.url)("usage limit counters", () => {
 
   test("counts each scope's subject separately and refuses once a limit is used up", async () => {
     const { organizationId, ada, grace } = await createSubjects()
+    await expect(
+      withLimits(
+        organizationId,
+        [{ ...weeklyTokens, metric: "spend", amount: "1.234" }],
+        () => Effect.void,
+      ),
+    ).rejects.toThrow(/two decimal places/)
     const failure = await withLimits(
       organizationId,
       [
@@ -234,15 +244,14 @@ describe.skipIf(!usageLimitIntegration.url)("usage limit counters", () => {
     try {
       await recording.query("begin")
       await recording.query("select id from usage_limit where id = $1 for share", [rowId])
+      const input = {
+        organizationId,
+        usageLimitId: id!,
+        lockVersion: 0,
+        fields: { ...weeklyTokens, windowCount: 2 },
+      }
       const edit = runAppEffect(
-        Effect.flatMap(UsageLimits, (usageLimits) =>
-          usageLimits.update({
-            organizationId,
-            usageLimitId: id!,
-            lockVersion: 0,
-            fields: { ...weeklyTokens, windowCount: 2 },
-          }),
-        ),
+        Effect.flatMap(UsageLimits, (usageLimits) => usageLimits.update(input)),
       )
       await expect
         .poll(
@@ -254,6 +263,7 @@ describe.skipIf(!usageLimitIntegration.url)("usage limit counters", () => {
             ).rows[0]?.waiting,
         )
         .toBe(1)
+      input.organizationId = OrganizationIdSchema.make("01990a5d-ac96-774b-b942-6b13c85384cc")
       await recording.query(
         "insert into usage_limit_counter (organization_id, usage_limit_id, tenant_id, tenant_user_id, window_ends_at, tokens, spend) values ($1, $2, $3, $4, now() + interval '1 day', 900, 0)",
         [organizationId, rowId, ada.tenantId, ada.tenantUserId],
@@ -298,5 +308,39 @@ describe.skipIf(!usageLimitIntegration.url)("usage limit counters", () => {
       }),
     )
     expect(counts).toEqual([1, 0, 0, 0, 0])
+  })
+
+  test("recovered stale edits and deletes preserve counters", async () => {
+    const { organizationId, ada } = await createSubjects()
+    await withLimits(organizationId, [weeklyTokens], (usageLimits, [id]) =>
+      Effect.gen(function* () {
+        const target = { organizationId, usageLimitId: id! }
+        const database = yield* Database
+        const counters = () => Effect.promise(() => db.select().from(usageLimitCounter))
+        const limits = yield* usageLimits.applicable({ organizationId, listedIds: [] })
+        yield* usageLimits.record({ limits, subject: ada, usage: { tokens: 5, spend: "0.4" } })
+        const before = yield* counters()
+        expect(before).toHaveLength(1)
+        yield* usageLimits.setEnabled({ ...target, lockVersion: 0, enabled: false })
+        yield* database.transaction(() =>
+          Effect.gen(function* () {
+            const changed = yield* usageLimits
+              .update({ ...target, lockVersion: 0, fields: { ...weeklyTokens, windowCount: 3 } })
+              .pipe(Effect.flip)
+            expect(changed._tag).toBe("UsageLimitChanged")
+            expect(
+              (yield* usageLimits.remove({ ...target, lockVersion: 0 }).pipe(Effect.flip))._tag,
+            ).toBe("UsageLimitChanged")
+          }),
+        )
+        expect(yield* usageLimits.get(target)).toMatchObject({
+          enabled: false,
+          windowCount: 1,
+          lockVersion: 1,
+        })
+        expect(yield* counters()).toEqual(before)
+        yield* usageLimits.remove({ ...target, lockVersion: 1 })
+      }),
+    )
   })
 })

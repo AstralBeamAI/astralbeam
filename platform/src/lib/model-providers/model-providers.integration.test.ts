@@ -16,7 +16,7 @@ const modelProviderIntegration = vi.hoisted(() => {
   return { url }
 })
 
-import { getAuthDatabase } from "@/db/database"
+import { Database, getAuthDatabase } from "@/db/database"
 import {
   agent,
   agentModel,
@@ -160,6 +160,23 @@ describe.skipIf(!modelProviderIntegration.url)("model provider persistence", () 
       ).pipe(Effect.flip),
     )
     expect(refused._tag).toBe("ModelProviderUnreadable")
+    await runAppEffect(
+      saveIntegrationProvider(organizationId, {
+        id: gatewayId,
+        lockVersion: 0,
+        name: "Gateway",
+        api: "chat-completions",
+        baseUrl: "https://gateway.example/v1",
+        apiKey: "repaired-gateway-secret",
+      }),
+    )
+    expect(
+      await runAppEffect(
+        Effect.flatMap(ModelProviders, (service) =>
+          service.resolveForAgent({ organizationId, agentId }),
+        ),
+      ),
+    ).toMatchObject({ providerId: gatewayId, apiKey: "repaired-gateway-secret" })
   })
 
   test("persists normalized catalog data and retains it after an invalid refresh", async () => {
@@ -461,6 +478,11 @@ describe.skipIf(!modelProviderIntegration.url)("model provider persistence", () 
 
   test("requires the key again when a connection moves to another URL or provider type", async () => {
     const id = await runAppEffect(saveIntegrationProvider(organizationId))
+    await expect(
+      runAppEffect(
+        saveIntegrationProvider(organizationId, { id, lockVersion: 0, api: "anthropic-messages" }),
+      ),
+    ).rejects.toThrow("Invalid model provider settings")
     for (const change of [
       { baseUrl: "https://elsewhere.example/v1" },
       { providerType: "anthropic" as const, api: "anthropic-messages" as const },
@@ -589,5 +611,47 @@ describe.skipIf(!modelProviderIntegration.url)("model provider persistence", () 
       ),
     )
     expect(edited.modelIds).toEqual(modelIds)
+
+    await runAppEffect(
+      Effect.gen(function* () {
+        const agents = yield* Agents
+        const database = yield* Database
+        const target = { organizationId, agentId: edited.id }
+        yield* agents.setDefault(target)
+        const configuration = () =>
+          database.query.organizationConfiguration.findFirst({ where: { organizationId } })
+        const before = yield* configuration()
+        yield* database.transaction(() =>
+          Effect.gen(function* () {
+            const failed = yield* agents
+              .update({
+                ...target,
+                lockVersion: edited.lockVersion,
+                fields: {
+                  name: "Must roll back",
+                  systemPrompt: "Help",
+                  attachmentsEnabled: true,
+                  webAccessEnabled: false,
+                  sandboxProviderId: null,
+                  modelIds: ["019a0000-0000-7000-8000-000000000099"],
+                },
+              })
+              .pipe(Effect.flip)
+            expect(failed._tag).toBe("AgentModelInvalid")
+            expect(yield* agents.get(target)).toEqual(edited)
+            expect(
+              (yield* agents.remove({ ...target, lockVersion: 0 }).pipe(Effect.flip))._tag,
+            ).toBe("AgentChanged")
+            expect(yield* configuration()).toEqual(before)
+          }),
+        )
+        yield* agents.remove({ ...target, lockVersion: edited.lockVersion })
+        expect(yield* configuration()).toMatchObject({
+          defaultAgentId: null,
+          lockVersion: before!.lockVersion + 1,
+        })
+        expect((yield* agents.get(target).pipe(Effect.flip))._tag).toBe("AgentNotFound")
+      }),
+    )
   })
 })
