@@ -15,6 +15,7 @@ test("UX evidence: mobile Astro preserves drafts and confirms conversation delet
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`/${SEED_ORGANIZATIONS[0].slug}`)
   await astro.open()
+  await expect(astro.panel.getByRole("button", { name: "Check my agent setup" })).toBeVisible()
   const composer = astro.panel.getByRole("textbox", { name: "Message", exact: true })
   await composer.fill("Keep this draft when I close Astro")
   await astro.panel.getByRole("button", { name: "Close chat", exact: true }).click()
@@ -43,6 +44,7 @@ test("UX evidence: a viewer sees permitted navigation and guide-only customizati
   page,
   auth,
   shell,
+  astro,
 }) => {
   await page.context().clearCookies()
   await auth.open("sign-in")
@@ -55,6 +57,11 @@ test("UX evidence: a viewer sees permitted navigation and guide-only customizati
   await expect(page.getByRole("link", { name: /^Match your brand/ })).toBeVisible()
   await expect(page.getByRole("link", { name: /^Shape your agent/ })).toHaveCount(0)
   await captureMilestone(page, "viewer-customize")
+  await astro.open()
+  await expect(
+    astro.panel.getByRole("button", { name: "Show integration checklist" }),
+  ).toBeVisible()
+  await expect(astro.panel.getByRole("button", { name: "Check my agent setup" })).toHaveCount(0)
 })
 
 test("UX evidence: the setup prompt copies or falls back to a selectable field", async ({

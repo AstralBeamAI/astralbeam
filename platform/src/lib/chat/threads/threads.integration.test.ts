@@ -11,7 +11,10 @@ import { fileObject } from "@/db/schema/files"
 import { ChatFiles } from "../attachments/attachments"
 import { CHAT_ATTACHMENT_MAX_FILENAME_LENGTH } from "../attachments/constants"
 import { and, eq, like, sql } from "drizzle-orm"
-import { Effect, Layer, ManagedRuntime } from "effect"
+import { EventType } from "@tanstack/ai"
+import { fakeText } from "@tanstack/ai/testing"
+import { chat } from "@tanstack/ai-effect"
+import { Effect, Layer, ManagedRuntime, Stream } from "effect"
 import { beforeAll, beforeEach, afterAll, describe, expect, test, vi } from "vitest"
 
 const integration = vi.hoisted(() => {
@@ -30,7 +33,7 @@ import { cacheEntry } from "@/db/schema/cache"
 import { Agents } from "@/lib/agents/agents.server"
 import { SandboxProviders } from "@/lib/sandboxes/providers.server"
 import { UsageLimits } from "@/lib/usage-limits/usage-limits.server"
-import { prepareManagedChat, resolveManagedChatTools } from "./commands"
+import { managedChatRunParams, prepareManagedChat, resolveManagedChatTools } from "./commands"
 import type { ChatParams } from "../types"
 import {
   agent,
@@ -47,6 +50,8 @@ import {
 } from "@/db/schema"
 import { ChatThreads } from "./threads"
 import { projectChatModelHistory } from "./projection"
+import { chatQuickRepliesTool } from "../quick-replies"
+import { managedChatDelivery, managedChatMiddleware } from "./stream"
 import type {
   ChatThreadScope,
   ChatMessagePayload,
@@ -220,6 +225,79 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     expect(await db.select().from(chatCompaction)).toEqual([])
     await expect(save()).rejects.toBeDefined()
   })
+
+  test.each([
+    { text: "🌍".repeat(1_000), outcome: "succeeded" },
+    { text: "x".repeat(1_001), outcome: "failed" },
+    { text: "Explain\u0000the result", outcome: "failed" },
+    { text: "Explain\ud800the result", outcome: "failed" },
+  ] as const)(
+    "quick reply $outcome persists without interrupting chat",
+    async ({ text, outcome }) => {
+      const thread = await create()
+      const admitted = await admit(thread.id)
+      const reply = { label: "Review setup", text }
+      const output = { replies: [reply] }
+      const adapter = fakeText()
+      adapter.setResponses([
+        { toolCalls: [{ name: chatQuickRepliesTool.name, input: output }] },
+        { text: "Here is the result." },
+      ])
+      const managed = {
+        claim: admitted.claim!,
+        threadVersion: admitted.thread.lockVersion,
+        clientId: SecureRandom.uuidV7Unsafe(),
+      }
+      const tools = [chatQuickRepliesTool]
+      const bridge = managedChatMiddleware({
+        managed,
+        threads: service,
+        history: [],
+        publicHistory: [],
+        tools,
+        model: {
+          providerId: "test",
+          providerType: "openai",
+          api: "chat-completions",
+          modelId: "fake-model",
+        },
+        agentId: admitted.thread.agentId!,
+        execute: runtime.runPromise,
+      })
+      const source = chat({
+        adapter,
+        repairToolInput: false,
+        messages: [],
+        tools,
+        threadId: thread.id,
+        middleware: bridge.middleware,
+      })
+      const chunks = await runtime.runPromise(
+        Stream.runCollect(managedChatDelivery({ source, managed, state: bridge.state })),
+      )
+      expect(chunks.find((chunk) => chunk.type === EventType.TOOL_CALL_START)).toMatchObject({
+        toolCallName: chatQuickRepliesTool.name,
+        metadata: { astralbeamQuickReply: true },
+      })
+      const saved = (await runtime.runPromise(service.history({ scope, id: thread.id }))).map(
+        messageResource,
+      )
+      expect(saved[0]?.turnState).toBe("completed")
+      const call = saved.flatMap((row) => row.parts).find((part) => part.type === "tool-call")
+      expect(call).toMatchObject({
+        executionLocation: "server_api",
+        metadata: { astralbeamQuickReply: true },
+        arguments: JSON.stringify(output),
+      })
+      expect(saved.at(-1)).toMatchObject({
+        turnMessageId: admitted.inputMessage.id,
+        parts: [{ content: "Here is the result." }],
+      })
+      expect(saved.find((row) => row.role === "tool")?.parts[0]).toMatchObject(
+        outcome === "succeeded" ? { outcome, output: true } : { outcome },
+      )
+    },
+  )
 
   test("published files belong to the assistant message, remain scoped, and retire with their conversation", async () => {
     const thread = await create()
@@ -765,7 +843,7 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
       tools: [],
       aguiContext: [],
       state: undefined,
-      forwardedProps: { clientId, clientMessageId },
+      forwardedProps: { clientId, clientMessageId, quickReplies: true },
     }
     const request = { scope, params, idempotencyKey: "same-intent", usageLimitIds: [usageLimitId] }
     for (const [value, mimeType, errorTag] of [
@@ -813,6 +891,8 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
       expect(await runtime.runPromise(service.history({ scope, id: thread.id }))).toHaveLength(0)
     }
     const first = await runManagedChat(request)
+    const resumed = await runtime.runPromise(managedChatRunParams({ admission: first.admission! }))
+    expect(resumed.forwardedProps.quickReplies).toBe(true)
     expect(first.admission?.claim).toBeTruthy()
     expect(first.admission!.inputMessage.payload.parts[1]!.metadata).toEqual({
       filename: `note ${"x".repeat(CHAT_ATTACHMENT_MAX_FILENAME_LENGTH - 5)}…`,
@@ -825,9 +905,12 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     )
     const retry = await runManagedChat({
       ...request,
-      params: { ...params, runId: "retry-run", forwardedProps: { clientId } },
+      params: { ...params, runId: "retry-run", forwardedProps: { clientId, quickReplies: true } },
     })
     expect(retry).toMatchObject({ admission: undefined, receipt: first.receipt })
+    await expect(
+      runManagedChat({ ...request, params: { ...params, forwardedProps: { clientId } } }),
+    ).rejects.toMatchObject({ _tag: "IdempotencyParametersMismatch" })
     const storedFileCount = (await db.select().from(fileObject)).length
     const inlineFile = {
       type: "document",

@@ -5,6 +5,7 @@ import {
   DEFAULT_EMPTY_DESCRIPTION,
   DEFAULT_EMPTY_HEADLINE,
   DEFAULT_TITLE,
+  CHAT_SESSION_OPTION_KEYS,
   WIDGET_CONTAINER_CLASS,
 } from "../lib/constants.ts"
 import { createDebugLogger } from "../lib/debug.ts"
@@ -27,6 +28,7 @@ export type {
   JsonSchemaObject,
   MountAstralBeamChatOptions,
   ParametersSchema,
+  QuickReply,
   StandardSchemaV1,
   ToolDefinition,
   WidgetDefinition,
@@ -51,15 +53,7 @@ export type {
 
 function validateChatOptions(options: MountAstralBeamChatOptions) {
   if (!options.chat) return
-  for (const key of [
-    "agentId",
-    "threadId",
-    "placementKey",
-    "apiUrl",
-    "fetchAstralBeamToken",
-    "tools",
-    "debug",
-  ] as const) {
+  for (const key of CHAT_SESSION_OPTION_KEYS) {
     if (options[key] !== undefined) throw new Error(`Configure ${key} on the supplied chat session`)
   }
 }

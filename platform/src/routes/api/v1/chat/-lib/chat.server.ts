@@ -22,15 +22,16 @@ const chatRunInput = Schema.Struct({
   messages: Schema.Array(Schema.Unknown),
   tools: Schema.Array(Schema.Unknown),
   context: Schema.Array(Schema.Unknown),
-  forwardedProps: Schema.StructWithRest(Schema.Struct({ clientId: ApiUuidSchema }), [
-    Schema.Record(Schema.String, Schema.Unknown),
-  ]),
+  forwardedProps: Schema.StructWithRest(
+    Schema.Struct({ clientId: ApiUuidSchema, quickReplies: Schema.optionalKey(Schema.Boolean) }),
+    [Schema.Record(Schema.String, Schema.Unknown)],
+  ),
   state: Schema.optionalKey(Schema.Unknown),
   parentRunId: Schema.optionalKey(Schema.String),
 }).annotate({
   identifier: "ChatRunInput",
   description:
-    "AG-UI RunAgentInput, validated by TanStack AI. Use the saved conversation UUID as threadId, send exactly one new user message and set forwardedProps.clientId. The server appends to the current history path, loads saved context, and uses the conversation's selected agent. Replacement history, resume entries, and systemPrompt are rejected. forwardedProps.debug is development-only. Maximum request size: 32 MiB.",
+    "AG-UI RunAgentInput, validated by TanStack AI. Use the saved conversation UUID as threadId, send exactly one new user message and set forwardedProps.clientId. The server appends to the current history path, loads saved context, and uses the conversation's selected agent. Replacement history, resume entries, and systemPrompt are rejected. Set forwardedProps.quickReplies to true to allow optional draft suggestions for this turn. forwardedProps.debug is development-only. Maximum request size: 32 MiB.",
   examples: [
     {
       threadId: "019a0000-0000-7000-8000-000000000004",

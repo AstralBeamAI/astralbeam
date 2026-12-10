@@ -1,15 +1,18 @@
 import { AstralBeamChat, type AstralBeamChatProps, defineWidget } from "@astralbeam/sdk/react"
-import {
-  ArrowUpRightIcon,
-  CheckIcon,
-  CheckSquareIcon,
-  CompassIcon,
-  StarFourIcon,
-} from "@phosphor-icons/react"
+import { ArrowUpRightIcon, CheckIcon, StarFourIcon } from "@phosphor-icons/react"
+import { useParams } from "@tanstack/react-router"
 import { z } from "zod"
 import { type Issue, type Workspace } from "@/lib/model.ts"
 import { demoStore } from "@/lib/store.ts"
 import { Avatar, PriorityIcon, StatusIcon } from "./issue-bits.tsx"
+
+const workspaceStarters = [
+  {
+    label: "Triage open issues",
+    text: "Which open issues in this workspace need attention first, and why?",
+  },
+  { label: "Summarize recent activity", text: "Summarize recent activity in this workspace." },
+] as const
 
 export function Astro({
   tools,
@@ -26,6 +29,22 @@ export function Astro({
   onOpen: (issue: Issue) => void
   onClose: () => void
 }) {
+  const issueId = useParams({
+    from: "/$workspaceId/issues_/$issueId",
+    shouldThrow: false,
+    select: (params) => params.issueId,
+  })
+  const issue = issueId && workspace.issues.find((entry) => entry.id === issueId)
+  const issueKey = issue ? `${workspace.prefix}-${issue.number}` : undefined
+  const starters = issueKey
+    ? [
+        {
+          label: `Summarize ${issueKey}`,
+          text: `Summarize ${issueKey}, including its status, priority, and owner.`,
+        },
+        ...workspaceStarters,
+      ]
+    : workspaceStarters
   return (
     <AstralBeamChat
       apiUrl={import.meta.env.VITE_ASTRALBEAM_API_URL || "https://astralbeam.ai/api"}
@@ -67,30 +86,9 @@ export function Astro({
           "--radius": "0.75rem",
         },
       }}
-      empty={
-        <div className="astro-welcome">
-          <div className="prompt-examples">
-            <span>Try asking me</span>
-            <div>
-              <CompassIcon size={18} />
-              <p>
-                {workspace.prefix === "ACM"
-                  ? "Open the SSO launch blocker."
-                  : "Open the regional failover issue."}
-              </p>
-            </div>
-            <div>
-              <CheckSquareIcon size={18} />
-              <p>
-                {workspace.prefix === "ACM"
-                  ? "Assign the SSO issue to Maya and make it urgent."
-                  : "Assign the failover issue to Maya and make it urgent."}
-              </p>
-            </div>
-          </div>
-          <small>I work with the issues in your current workspace.</small>
-        </div>
-      }
+      emptyHeadline="Try asking me"
+      emptyDescription="I work with the issues in your current workspace."
+      conversationStarters={starters}
       widgets={{
         issueCard: defineWidget({
           description:

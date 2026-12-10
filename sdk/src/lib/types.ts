@@ -1,4 +1,6 @@
 import type { AstralBeamChatCore } from "../core/session.ts"
+import type { QuickReply } from "../core/quick-replies.ts"
+export type { QuickReply } from "../core/quick-replies.ts"
 
 // Public types of the client entry, re-exported by src/client.ts. Type-only, so the
 // chat chunk may import them freely without pulling runtime code across the boundary.
@@ -185,6 +187,10 @@ export interface MountAstralBeamChatOptions {
   emptyHeadline?: string | undefined
   /** Subtitle shown under the empty transcript's headline. Default describes the app's tools and widgets. */
   emptyDescription?: string | undefined
+  /** Optional editable starter messages shown only in an empty conversation, up to three. */
+  conversationStarters?: readonly QuickReply[] | undefined
+  /** Generated editable replies. On by default for owned widgets. Opt in on a headless session. */
+  quickReplies?: boolean | undefined
   /**
    * Base URL of the AstralBeam API; the widget calls `/v1/chat` and its subroutes under it. Read for
    * every request, so a change moves the next one. Default `"https://astralbeam.ai/api"`, the

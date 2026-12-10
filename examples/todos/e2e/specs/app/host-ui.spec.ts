@@ -54,6 +54,16 @@ test("added todos and completion survive reload", async ({ todos, page }) => {
   await expect(todos.items()).toHaveCount(5)
 })
 
+test("starters follow the task list without replacing a draft", async ({ todos, chat }) => {
+  await expect(chat.quickReply("Help me prioritize")).toBeVisible()
+  for (const checkbox of await todos.items().getByRole("checkbox").all()) await checkbox.check()
+  await chat.quickReply("Recap completed tasks").click()
+  await todos.add("Plan the next release")
+  await expect(chat.composer()).toHaveValue("Summarize the tasks I've completed.")
+  await chat.composer().fill("")
+  await expect(chat.quickReply("Help me prioritize")).toBeVisible()
+})
+
 test("one theme control retunes the app and the widget together", async ({ todos, chat }) => {
   await chat.waitForReady()
   await expect(todos.controls.theme).toHaveText("Theme: system")

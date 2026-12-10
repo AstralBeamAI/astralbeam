@@ -823,6 +823,8 @@ describe("REST API through the Effect Fetch handler", () => {
           role: "user",
           state: "complete",
           parent_message_id: null,
+          turn_message_id: null,
+          turn_state: "completed",
           parts: [
             ...restSavedMessage.payload.parts,
             {

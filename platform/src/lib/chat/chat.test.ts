@@ -289,6 +289,56 @@ describe("Chat.run", () => {
       }).pipe(Effect.provide(chatTestLayer({ agent: sandboxedAgent, model: CHAT_TEST_MODEL }))),
   )
 
+  it.effect.each(["off", "host", "new turn", "already suggested"] as const)(
+    "quick reply tool selection: %s",
+    (mode) => {
+      const decision: Pick<MessageRecord, "id" | "role" | "state" | "turnMessageId" | "payload"> = {
+        id: "previous-decision",
+        role: "assistant",
+        state: "complete",
+        turnMessageId:
+          mode === "already suggested" ? chatTestExecution.claim.inputMessageId : "previous-turn",
+        payload: {
+          version: 1,
+          parts: [
+            {
+              id: "part",
+              type: "tool-call",
+              name: "suggest_replies",
+              metadata: { astralbeamQuickReply: true },
+              arguments: "{}",
+              toolCallId: "call",
+              executionLocation: "server_api",
+            },
+          ],
+        },
+      }
+      return Effect.gen(function* () {
+        const stream = yield* runChat({
+          forwardedProps: { quickReplies: mode !== "off" },
+          tools:
+            mode === "host"
+              ? [{ name: "suggest_replies", description: "Host tool", parameters: {} }]
+              : [],
+        })
+        yield* Stream.runCollect(Stream.take(stream, 1))
+        const tool = chatRunTest.options[0]!.tools.find(({ name }) => name === "suggest_replies")
+        assert.strictEqual(
+          tool ? (tool.execute ? "server" : "host") : undefined,
+          mode === "new turn" ? "server" : mode === "host" ? "host" : undefined,
+        )
+      }).pipe(
+        Effect.provide(
+          chatTestLayer({
+            agent: sandboxedAgent,
+            model: CHAT_TEST_MODEL,
+            history: [decision] as MessageRecord[],
+          }),
+        ),
+      )
+    },
+  )
+
   it.effect.each([true, false])(
     "suppresses tools only for this turn's unknown outcome: %s",
     (ownTurn) =>

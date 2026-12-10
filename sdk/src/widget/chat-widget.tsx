@@ -30,8 +30,14 @@ import { chatDraftIdentity } from "../lib/drafts.ts"
 import type { DraftAttachment, QuestionnaireAnswer } from "./lib/types.ts"
 import { describeUsageLimit, hasPendingToolRun, lastPartInProgress } from "./lib/utils.ts"
 import { hostSlotName, useHostSlots } from "./use-host-slots.ts"
+import { QuickReplies } from "./components/quick-replies.tsx"
 import { useComposerDraft } from "./use-composer-draft.ts"
 import { useWidgetRenders } from "./use-widget-renders.ts"
+import {
+  canOfferQuickReplies,
+  isQuickReplyToolPart,
+  readQuickReplies,
+} from "../core/quick-replies.ts"
 
 // Keep an absent widget catalog stable across view updates.
 const NO_WIDGETS: Record<string, WidgetDefinition> = {}
@@ -47,6 +53,7 @@ export function ChatWidget({
   host: HTMLElement
 }) {
   const panelId = useId()
+  const composerInput = useRef<HTMLTextAreaElement>(null)
   const chatState = useSyncExternalStore(chat.subscribe, chat.getState, chat.getState)
   const session = chat.getOptions()
   const sizing = useChatWidth({ ...options, agentId: session.agentId }, host)
@@ -163,7 +170,7 @@ export function ChatWidget({
     attachments.push(picked!.draft.status === "error" ? picked!.draft : file)
   }
   const streamBusy = status === "submitted" || status === "streaming"
-  const awaitingReply = streamBusy && !lastPartInProgress(messages)
+  const awaitingReply = streamBusy && !lastPartInProgress(messages, isQuickReplyToolPart)
   const authPending = auth.status === "loading"
   const authError = auth.status === "error" ? auth.error : undefined
   const isBusy =
@@ -176,15 +183,7 @@ export function ChatWidget({
     history === "failed" ||
     chatState.thread?.role === "viewer" ||
     chatState.thread?.agentId === null ||
-    hasPendingToolRun(
-      messages.map((message) => ({
-        ...message,
-        parts: message.parts.filter(
-          (part) => part.type !== "tool-call" || interactiveToolIds.has(part.id),
-        ),
-      })),
-      toolNames,
-    )
+    hasPendingToolRun(messages, toolNames, interactiveToolIds)
 
   // Every picked file becomes a chip, a rejected one included, so a file the limits turn away
   // says why instead of vanishing. Reads are per file: one unreadable file must not lose the rest.
@@ -313,8 +312,7 @@ export function ChatWidget({
     }
   }, [chat])
 
-  const focusComposer = () =>
-    requestAnimationFrame(() => host.shadowRoot?.querySelector("textarea")?.focus())
+  const focusComposer = () => requestAnimationFrame(() => composerInput.current?.focus())
   const startNewChat = () => {
     chat.reset()
     focusComposer()
@@ -325,6 +323,30 @@ export function ChatWidget({
       : submission?.phase !== "failed" && messages.length > 0
         ? chat.reload
         : undefined
+
+  const composerBusy = isBusy || submission?.phase === "failed"
+  const starters = useMemo(
+    () => readQuickReplies(options.conversationStarters),
+    [options.conversationStarters],
+  )
+  const choices =
+    chatState.quickReplies?.replies ??
+    (messages.length === 0 && !chatState.messagesCursor && canOfferQuickReplies(chatState)
+      ? starters
+      : undefined)
+  const suggestedReplies =
+    !composerBusy && !composer.text && choices?.length ? (
+      <QuickReplies
+        replies={choices}
+        onSelect={(text) => {
+          const input = composerInput.current
+          if (!input || input.value || input.disabled || chat.getState() !== chatState) return
+          // Use the value setter so React also observes a subsequent edit back to empty.
+          if (composer.fillEmptyDraft(text)) input.value = text
+          input.focus({ preventScroll: true })
+        }}
+      />
+    ) : undefined
 
   // Closable chat fills the mobile viewport without changing its preferred desktop width.
   const showHeader = options.showHeader !== false
@@ -420,8 +442,11 @@ export function ChatWidget({
       <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
         <ChatTranscript
           preparingContext={chatState.preparingContext}
+          suggestedReplies={suggestedReplies}
+          replyMessageId={chatState.quickReplies?.messageId}
           readOnly={chatState.thread?.role === "viewer"}
           messages={messages}
+          hidePart={isQuickReplyToolPart}
           submission={submission}
           onRetrySubmission={retryBesideMessage ? chat.retry : undefined}
           currentTenantUserId={auth.status === "ready" ? auth.currentUser.user.id : undefined}
@@ -505,6 +530,7 @@ export function ChatWidget({
           </p>
         )}
         <ChatComposer
+          inputRef={composerInput}
           title={options.title ?? DEFAULT_TITLE}
           actionsSlot={
             hostSlots.has("composerActions") ? hostSlotName("composerActions") : undefined
@@ -525,7 +551,7 @@ export function ChatWidget({
           }
           error={error}
           streamBusy={streamBusy}
-          isBusy={isBusy || submission?.phase === "failed"}
+          isBusy={composerBusy}
           authPending={authPending}
           threadLoading={history === "loading"}
           authError={authError}

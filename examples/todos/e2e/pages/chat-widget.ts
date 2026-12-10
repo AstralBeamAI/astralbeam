@@ -44,6 +44,10 @@ export function chatWidget(page: Page) {
   return {
     root,
     frame: root.locator('[data-slot="chat"]'),
+    replyPreview: root.locator('[data-slot="tooltip-content"][data-open]'),
+    quickReply(label: string) {
+      return root.getByRole("button", { name: label, exact: true })
+    },
     history: root.getByRole("combobox", { name: "Show older chats", exact: true }),
     historySearch: root.getByRole("combobox", { name: "Search chats", exact: true }),
     historyPopup: root.locator('[data-slot="combobox-content"]'),
