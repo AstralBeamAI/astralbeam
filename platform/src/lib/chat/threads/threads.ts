@@ -4,10 +4,9 @@ import { isDeepStrictEqual } from "node:util"
 import {
   and,
   asc,
-  count,
   desc,
   eq,
-  getTableColumns,
+  getColumns,
   gt,
   ilike,
   isNotNull,
@@ -17,6 +16,7 @@ import {
   like,
   or,
   sql,
+  sum,
 } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import { Array as EffectArray, Context, Effect, Layer, Schema } from "effect"
@@ -381,7 +381,7 @@ const saveChatParts = Effect.fnUntraced(function* (
 })
 
 const threadRecordColumns = {
-  ...getTableColumns(chatThread),
+  ...getColumns(chatThread),
   role: chatParticipant.role,
   writerActive: threadExecutionActive,
 }
@@ -661,7 +661,7 @@ const readHistoryPage = Effect.fnUntraced(function* (
 })
 
 const directoryThreadColumns = {
-  ...getTableColumns(chatThread),
+  ...getColumns(chatThread),
   tenantName: tenant.name,
   tenantExternalId: tenant.externalId,
   participants: sql<DirectoryThreadRecord["participants"]>`coalesce((
@@ -1347,7 +1347,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         return yield* databasePage(input, (position, limit, backward) =>
           db
             .select({
-              ...getTableColumns(chatParticipant),
+              ...getColumns(chatParticipant),
               name: tenantUser.name,
               externalId: tenantUser.externalId,
               metadata: tenantUser.metadata,
@@ -1423,11 +1423,11 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
               .limit(1)
             if (!person) return yield* new ChatThreadNotFound()
             if (person.previousRole === "manager" && input.role !== "manager") {
-              const [managers] = yield* tx
-                .select({ count: count() })
-                .from(chatParticipant)
-                .where(and(threadParticipants, eq(chatParticipant.role, "manager")))
-              if (managers!.count === 1) return yield* new ChatThreadConflict()
+              const managers = yield* tx.$count(
+                chatParticipant,
+                and(threadParticipants, eq(chatParticipant.role, "manager")),
+              )
+              if (managers === 1) return yield* new ChatThreadConflict()
             }
             let result: ParticipantRecord | undefined
             if (input.role) {
@@ -1546,9 +1546,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
                 const [saved] = ids.length
                   ? yield* tx
                       .select({
-                        bytes: sql<number>`coalesce(sum(${fileObject.byteSize}), 0)`.mapWith(
-                          Number,
-                        ),
+                        bytes: sum(fileObject.byteSize).mapWith(Number),
                       })
                       .from(chatMessagePart)
                       .innerJoin(chatMessage, chatMessagePartJoin)

@@ -217,9 +217,7 @@ export class UsageLimits extends Context.Service<UsageLimits>()(
             and(
               eq(usageLimit.organizationId, input.organizationId),
               eq(usageLimit.enabled, true),
-              listed.length
-                ? or(eq(usageLimit.appliesByDefault, true), inArray(usageLimit.id, listed))
-                : eq(usageLimit.appliesByDefault, true),
+              or(eq(usageLimit.appliesByDefault, true), inArray(usageLimit.id, listed)),
             ),
           )
           .orderBy(asc(usageLimit.name), asc(usageLimit.id))

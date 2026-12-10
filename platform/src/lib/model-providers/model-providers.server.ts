@@ -361,7 +361,7 @@ export class ModelProviders extends Context.Service<ModelProviders>()(
                   and(
                     eq(providerModel.organizationId, input.organizationId),
                     eq(providerModel.modelProviderId, id),
-                    modelIds.length > 0 ? notInArray(providerModel.modelId, modelIds) : undefined,
+                    notInArray(providerModel.modelId, modelIds),
                   ),
                 )
               if (configuredModels.length > 0)
