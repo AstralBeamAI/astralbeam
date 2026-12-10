@@ -39,6 +39,9 @@
     "tsrs": "7.1.0-beta.tsrs8"
   },
   "overrides": {
+    "@better-auth/agent-auth": {
+      "better-call": "1.4.6"
+    },
     "@opentelemetry/api": "^1.9.1 <1.10.0",
     "@opentelemetry/resources@^2": "^2.12.1",
     "@tanstack/ai-sandbox-daytona": {
@@ -54,14 +57,14 @@
       "@vercel/cli-config": "^0.3.6"
     },
     "e2b": {
-      "tar": "^8.1.2"
+      "tar": "^8.1.7"
     },
-    "minimatch@^10": "^11.0.8",
-    "seroval-plugins@^1": "^1.8.0",
-    "seroval@^1": "^1.8.1",
-    "undici@^7": "^7.30.2",
-    "undici@^8": "^8.12.4",
-    "ws@^8": "^8.23.1"
+    "minimatch@^10": "^11.0.12",
+    "seroval-plugins@^1": "^1.9.0",
+    "seroval@^1": "^1.9.1",
+    "undici@^7": "^7.30.5",
+    "undici@^8": "^8.14.1",
+    "ws@^8": "^8.23.2"
   },
   "packageManager": "bun@1.4.5",
   "patchedDependencies": {
