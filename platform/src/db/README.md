@@ -73,7 +73,7 @@ bun run --cwd platform db migrate
 
 `db migrate` uses the application runner, as do `scripts/setup.sh`, the compiled binary's `migrate` command, and `/configure`. The wrapper forwards only `generate`, `check`, `up`, and `export` to the installed Drizzle Kit version, and rejects all other commands, including `push` and `pull --init`. Run `bun run --cwd platform db --help` for the supported commands. Do not run `drizzle-kit migrate` directly, because it skips TypeScript steps while recording the SQL as applied.
 
-`db-reset` only recreates the selected disposable database. Apply migrations separately and never reset shared Compose volumes. Drizzle `check` validates migration-history consistency, not the live database's applied migrations.
+`db-reset` only recreates the disposable database selected by `DATABASE_URL`. Apply migrations separately and never reset shared Compose volumes. Drizzle Kit's forwarded commands work offline. `db check` validates migration history on disk. Run `bun run --cwd platform db generate --explain --output=json` to preview schema changes without writing a migration.
 
 ## Seed sample data
 

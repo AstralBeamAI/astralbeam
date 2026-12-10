@@ -80,12 +80,10 @@ export function getAuthDatabase() {
   return (authDatabase ??= createAuthDatabase())
 }
 
-const makeEffectDatabase = Effect.flatMap(PgClient.PgClient, (client) =>
-  Effect.andThen(
-    Effect.sync(() => guardSqlTransactions(client)),
-    PgDrizzle.makeWithDefaults({ relations: databaseRelations, jit: true }),
-  ),
-)
+const makeEffectDatabase = PgDrizzle.makeWithDefaults({
+  relations: databaseRelations,
+  jit: true,
+}).pipe(Effect.tap(({ $client }) => Effect.sync(() => guardSqlTransactions($client))))
 
 export type EffectDatabase = Effect.Success<typeof makeEffectDatabase>
 
