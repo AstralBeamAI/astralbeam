@@ -309,6 +309,53 @@ describe("Chat.run", () => {
     }).pipe(Effect.provide(chatTestLayer({ agent: sandboxedAgent, model: CHAT_TEST_MODEL }))),
   )
 
+  it.effect("stops offering suggestions after a decision in this turn", () => {
+    const decision: Pick<MessageRecord, "id" | "role" | "state" | "turnMessageId" | "payload"> = {
+      id: "previous-decision",
+      role: "assistant",
+      state: "complete",
+      turnMessageId: "previous-input",
+      payload: {
+        version: 1,
+        parts: [
+          {
+            id: "part",
+            type: "tool-call",
+            name: "suggest_replies",
+            arguments: "{}",
+            toolCallId: "call",
+            executionLocation: "server_api",
+          },
+        ],
+      },
+    }
+    const history = [decision] as MessageRecord[]
+    return Effect.gen(function* () {
+      const stream = yield* runChat({ forwardedProps: { quickReplies: true } })
+      yield* Stream.runCollect(Stream.take(stream, 1))
+      const options = chatRunTest.options[0]!
+      assert.isTrue(options.tools.some((tool) => tool.name === "suggest_replies"))
+      history.push({
+        ...history[0]!,
+        id: "decision",
+        turnMessageId: chatTestExecution.claim.inputMessageId,
+      })
+      const gate = options.middleware.find((middleware) => middleware.name === "managed-thread")!
+      const updated = yield* Effect.promise(async () =>
+        gate.onConfig!(
+          {} as Parameters<NonNullable<ChatMiddleware["onConfig"]>>[0],
+          {} as Parameters<NonNullable<ChatMiddleware["onConfig"]>>[1],
+        ),
+      )
+      assert.strictEqual(
+        updated?.tools?.some((tool) => tool.name === "suggest_replies"),
+        false,
+      )
+    }).pipe(
+      Effect.provide(chatTestLayer({ agent: sandboxedAgent, model: CHAT_TEST_MODEL, history })),
+    )
+  })
+
   it.effect.each([true, false])(
     "suppresses tools only for this turn's unknown outcome: %s",
     (ownTurn) =>

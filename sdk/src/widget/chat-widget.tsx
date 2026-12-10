@@ -28,7 +28,12 @@ import { authenticationIdentity } from "../core/auth.ts"
 import { newUuid } from "../core/threads.ts"
 import { chatDraftIdentity } from "../lib/drafts.ts"
 import type { DraftAttachment, QuestionnaireAnswer } from "./lib/types.ts"
-import { describeUsageLimit, hasPendingToolRun, lastPartInProgress } from "./lib/utils.ts"
+import {
+  describeUsageLimit,
+  hasPendingToolRun,
+  lastPartInProgress,
+  participantTranscriptMessage,
+} from "./lib/utils.ts"
 import { hostSlotName, useHostSlots } from "./use-host-slots.ts"
 import { QuickReplies } from "./components/quick-replies.tsx"
 import { useComposerDraft } from "./use-composer-draft.ts"
@@ -36,7 +41,6 @@ import { useWidgetRenders } from "./use-widget-renders.ts"
 import {
   SUGGEST_REPLIES_TOOL,
   canOfferQuickReplies,
-  isQuickReplyToolPart,
   readQuickReplies,
 } from "../core/quick-replies.ts"
 
@@ -174,17 +178,8 @@ export function ChatWidget({
   const liveQuickReplies =
     session.quickReplies === true && !Object.hasOwn(session.tools ?? {}, SUGGEST_REPLIES_TOOL)
   const transcriptMessages = useMemo(
-    () =>
-      chatState.thread?.role === "viewer"
-        ? messages
-        : messages.map((message) => {
-            if (message.role !== "assistant") return message
-            const parts = message.parts.filter(
-              (part) => !isQuickReplyToolPart(part, liveQuickReplies),
-            )
-            return parts.length === message.parts.length ? message : { ...message, parts }
-          }),
-    [messages, chatState.thread?.role, liveQuickReplies],
+    () => messages.map((message) => participantTranscriptMessage(message, liveQuickReplies)),
+    [messages, liveQuickReplies],
   )
   const awaitingReply = streamBusy && !lastPartInProgress(transcriptMessages)
   const authPending = auth.status === "loading"
@@ -362,8 +357,8 @@ export function ChatWidget({
         onSelect={(text) => {
           const input = composerInput.current
           if (!input || input.value || input.disabled || chat.getState() !== chatState) return
-          // Fill and focus within the touch gesture so mobile keyboards can open.
-          if (composer.fillEmptyDraft(text)) input.setRangeText(text, 0, 0, "end")
+          // Use the value setter so React also observes a subsequent edit back to empty.
+          if (composer.fillEmptyDraft(text)) input.value = text
           input.focus({ preventScroll: true })
         }}
       />

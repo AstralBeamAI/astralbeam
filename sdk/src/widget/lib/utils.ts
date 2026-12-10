@@ -1,4 +1,5 @@
 import type { UIMessage } from "@tanstack/ai-client"
+import { isQuickReplyToolPart } from "../../core/quick-replies.ts"
 import type { WidgetDefinition } from "../../lib/types.ts"
 import { citedWebText, webPartMetadata } from "../../core/web.ts"
 import { isAstralBeamApiError } from "../../api/api.ts"
@@ -45,6 +46,25 @@ export function getWidget(
 // into the oldest matching <slot> in the transcript instead of the newest.
 export function slotNameForToolCall(toolCallId: string): string {
   return `${WIDGET_SLOT_PREFIX}${toolCallId}`
+}
+
+// Streaming replaces the active message while keeping earlier snapshots. Only the live
+// tool classification depends on the session's option and its host tool declarations.
+const liveReplyMessages = new WeakMap<UIMessage, UIMessage>()
+const savedReplyMessages = new WeakMap<UIMessage, UIMessage>()
+
+export function participantTranscriptMessage(
+  message: UIMessage,
+  liveQuickReplies: boolean,
+): UIMessage {
+  if (message.role !== "assistant") return message
+  const cache = liveQuickReplies ? liveReplyMessages : savedReplyMessages
+  const cached = cache.get(message)
+  if (cached) return cached
+  const parts = message.parts.filter((part) => !isQuickReplyToolPart(part, liveQuickReplies))
+  const visible = parts.length === message.parts.length ? message : { ...message, parts }
+  cache.set(message, visible)
+  return visible
 }
 
 export function getMessageText(message: UIMessage): string {

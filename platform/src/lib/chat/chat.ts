@@ -42,7 +42,7 @@ import {
 import { chatModelOutputOptions, createChatAdapter } from "./adapter"
 import { chatWebTools } from "./web"
 import { createChatAttachmentTools } from "./attachments/tools"
-import { chatQuickRepliesTool } from "./quick-replies"
+import { chatQuickRepliesTool, turnAttemptedQuickReplies } from "./quick-replies"
 import {
   createChatAttachmentSnapshotMiddleware,
   ChatFiles,
@@ -341,25 +341,26 @@ export class Chat extends Context.Service<
             if (log && sandboxTools.length > 0) {
               yield* log("sandbox", `${sandboxTools.length} sandbox tools declared`)
             }
-            const suggestionTools =
+            const allowQuickReplies =
               params.forwardedProps.quickReplies === true &&
               !params.tools.some((tool) => tool.name === chatQuickRepliesTool.name)
-                ? [chatQuickRepliesTool]
-                : []
-            const collectTools = () =>
+            const collectTools = (saved: readonly MessageRecord[]) =>
               unknownOutcome
                 ? webTools
                 : mergeAgentTools(
                     [
                       ...webTools,
-                      ...suggestionTools,
+                      ...(allowQuickReplies &&
+                      !turnAttemptedQuickReplies(saved, turn.claim.inputMessageId)
+                        ? [chatQuickRepliesTool]
+                        : []),
                       ...mcp.tools,
                       ...sandboxTools,
                       ...createChatAttachmentTools(files, { sandbox: Boolean(session) }),
                     ],
                     params.tools,
                   )
-            const tools = [...collectTools()]
+            const tools = [...collectTools(history)]
             const execute = Effect.runPromiseWith(services)
             const compactionState: ChatCompactionState = {
               history,
@@ -475,7 +476,7 @@ export class Chat extends Context.Service<
                       sandboxEnabled: agent.sandboxProviderId !== null,
                     })
                     files.splice(0, files.length, ...normalized.files)
-                    tools.splice(0, tools.length, ...collectTools())
+                    tools.splice(0, tools.length, ...collectTools(saved))
                     if (files.length && !systemPrompts.includes(CHAT_ATTACHMENT_SYSTEM_PROMPT))
                       systemPrompts.splice(1, 0, CHAT_ATTACHMENT_SYSTEM_PROMPT)
                     compactionState.compatibilityKey = chatCompactionKey(

@@ -44,8 +44,9 @@ export function readQuickReplies(value: unknown): readonly QuickReply[] {
       !isQuickReplyText(reply.text, 1_000)
     )
       return []
-    if (!replies.some((other) => other.label === reply.label || other.text === reply.text))
-      replies.push({ label: reply.label, text: reply.text })
+    const label = reply.label.trim().replace(/\s+/gu, " ")
+    if (!replies.some((other) => other.label === label || other.text === reply.text))
+      replies.push({ label, text: reply.text })
   }
   return replies
 }
