@@ -8,7 +8,11 @@ import {
   type UIMessage,
 } from "@tanstack/ai-client"
 import { EventType, type StreamChunk } from "@tanstack/ai/client"
-import { DEFAULT_API_URL, DEFAULT_CHAT_AUTH_TOKEN_URL } from "../lib/constants.ts"
+import {
+  type CHAT_SESSION_OPTION_KEYS,
+  DEFAULT_API_URL,
+  DEFAULT_CHAT_AUTH_TOKEN_URL,
+} from "../lib/constants.ts"
 import {
   createChatThread,
   deleteChatThread,
@@ -135,14 +139,7 @@ export interface ChatSubmissionCallbacks {
  */
 export interface AstralBeamChatCoreOptions extends Pick<
   MountAstralBeamChatOptions,
-  | "agentId"
-  | "apiUrl"
-  | "fetchAstralBeamToken"
-  | "tools"
-  | "debug"
-  | "threadId"
-  | "placementKey"
-  | "quickReplies"
+  (typeof CHAT_SESSION_OPTION_KEYS)[number]
 > {
   /** Widgets declared to the agent, without a `render`; `onRenderWidget` is asked to draw them. */
   widgets?: Record<string, WidgetDeclaration> | undefined
@@ -921,6 +918,7 @@ export function createAstralBeamChat(
         : undefined
     const previous = sent?.delivery
     const quickReplies = previous ? previous.quickReplies === true : live.quickReplies === true
+    const presentation = quickReplies ? { quickReplies: true as const } : {}
     if (sent) {
       if (retryExpired(sent.delivery)) throw new Error(EXPIRED_RETRY)
       owner.clientId = previous?.clientId ?? clientId
@@ -933,7 +931,7 @@ export function createAstralBeamChat(
         tools: previous?.tools ?? body.tools,
         forwardedProps: {
           ...body.forwardedProps,
-          ...(quickReplies ? { quickReplies: true } : {}),
+          ...presentation,
           clientId: owner.clientId,
           clientMessageId: sent.id,
         },
@@ -986,7 +984,7 @@ export function createAstralBeamChat(
     if (sent && !previous) {
       const scope = pendingScope(thread.id)
       const dispatch = {
-        ...(quickReplies ? { quickReplies: true as const } : {}),
+        ...presentation,
         tools: body.tools,
         clientId,
         dispatchedAt: Date.now(),

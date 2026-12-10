@@ -46,10 +46,8 @@ export function turnAttemptedQuickReplies(
         (part) =>
           part.type === "tool-call" &&
           part.name === chatQuickRepliesTool.name &&
-          part.executionLocation === "server_api" &&
-          Schema.is(Schema.JsonObject)(part.declaration) &&
-          part.declaration.inputSchema !== undefined &&
-          part.declaration.source !== "mcp",
+          Schema.is(Schema.JsonObject)(part.metadata) &&
+          part.metadata.astralbeamQuickReply === true,
       ),
   )
 }

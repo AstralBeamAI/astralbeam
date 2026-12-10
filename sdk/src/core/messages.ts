@@ -38,11 +38,14 @@ export function lastPartInProgress(
 export function hasPendingToolRun(
   messages: readonly UIMessage[],
   toolNames: ReadonlySet<string>,
+  activeToolCallIds?: ReadonlySet<string>,
 ): boolean {
+  if (activeToolCallIds?.size === 0) return false
   return messages.some((message) =>
     message.parts.some(
       (part) =>
         part.type === "tool-call" &&
+        (!activeToolCallIds || activeToolCallIds.has(part.id)) &&
         !isSettledToolCall(part) &&
         part.name !== ASK_QUESTIONNAIRE_TOOL &&
         toolNames.has(part.name),

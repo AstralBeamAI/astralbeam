@@ -1207,7 +1207,8 @@ test("older history is requested explicitly and rejoins tool results across page
     toolCallId: "call",
     name: "suggest_replies",
     executionLocation: "server_api",
-    declaration: { inputSchema: {} },
+    metadata: { astralbeamQuickReply: true },
+    arguments: JSON.stringify({ replies }),
   })
   const result = {
     id: "result",
@@ -1215,7 +1216,7 @@ test("older history is requested explicitly and rejoins tool results across page
     created_at: thread.created_at,
     source_assistant_message_id: "assistant",
     source_tool_part_id: "part",
-    parts: [{ type: "tool-result", outcome: "succeeded", output: { replies } }],
+    parts: [{ type: "tool-result", outcome: "succeeded", output: true }],
   }
   const user = {
     id: "user",
@@ -1265,7 +1266,7 @@ test("older history is requested explicitly and rejoins tool results across page
   expect(chat.getState().quickReplies).toBeUndefined()
   expect(chat.getState().messages[1]?.parts[0]).toMatchObject({
     state: "complete",
-    output: { replies },
+    output: true,
   })
   expect(chat.getState().messagesCursor).toBeUndefined()
 })

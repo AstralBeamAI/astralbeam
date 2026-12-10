@@ -105,6 +105,11 @@ function managedToolPart(
   const tool = state.tools.find((candidate) => candidate.name === part.name)
   // Checkpointing precedes validation. The built-in keeps its JSON-encoded arguments.
   if (tool === chatQuickRepliesTool) delete part.input
+  if (part.name === chatQuickRepliesTool.name)
+    part.metadata = Object.fromEntries([
+      ...Object.entries(Schema.is(Schema.JsonObject)(part.metadata) ? part.metadata : {}),
+      ["astralbeamQuickReply", tool === chatQuickRepliesTool],
+    ])
   const browser = tool !== undefined && !tool.execute
   const toolPartId = managedPartId(state.partIds, `tool:${nativeId}`)
   return {
@@ -313,9 +318,13 @@ function managedPublicChunk(state: ManagedChatStreamState, chunk: StreamChunk): 
     return {
       ...chunk,
       parentMessageId: state.claim.assistantMessageId,
-      ...(chunk.toolCallName === chatQuickRepliesTool.name &&
-      state.tools.includes(chatQuickRepliesTool)
-        ? { metadata: { ...chunk.metadata, astralbeamQuickReply: true } }
+      ...(chunk.toolCallName === chatQuickRepliesTool.name
+        ? {
+            metadata: {
+              ...chunk.metadata,
+              astralbeamQuickReply: state.tools.includes(chatQuickRepliesTool),
+            },
+          }
         : {}),
     }
   }

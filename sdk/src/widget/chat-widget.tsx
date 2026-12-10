@@ -183,15 +183,7 @@ export function ChatWidget({
     history === "failed" ||
     chatState.thread?.role === "viewer" ||
     chatState.thread?.agentId === null ||
-    hasPendingToolRun(
-      messages.map((message) => ({
-        ...message,
-        parts: message.parts.filter(
-          (part) => part.type !== "tool-call" || interactiveToolIds.has(part.id),
-        ),
-      })),
-      toolNames,
-    )
+    hasPendingToolRun(messages, toolNames, interactiveToolIds)
 
   // Every picked file becomes a chip, a rejected one included, so a file the limits turn away
   // says why instead of vanishing. Reads are per file: one unreadable file must not lose the rest.

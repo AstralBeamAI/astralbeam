@@ -51,35 +51,27 @@ export function readQuickReplies(value: unknown): readonly QuickReply[] {
   return replies
 }
 
-/** Unknown tool calls also persist as server_api, but have no declared input schema. */
+/** The server marks its built-in in both streaming events and saved calls. */
 export function isQuickReplyToolPart(
   part: UIMessage["parts"][number],
 ): part is ChatToolCallPart & { name: typeof SUGGEST_REPLIES_TOOL } {
-  if (part.type !== "tool-call" || part.name !== SUGGEST_REPLIES_TOOL) return false
-  const saved: ChatToolCallPart = part
-  if (saved.executionLocation !== undefined)
-    return (
-      saved.executionLocation === "server_api" &&
-      saved.declaration?.inputSchema !== undefined &&
-      saved.declaration.source !== "mcp"
-    )
-  return saved.metadata?.astralbeamQuickReply === true
+  return (
+    part.type === "tool-call" &&
+    part.name === SUGGEST_REPLIES_TOOL &&
+    (part as ChatToolCallPart).metadata?.astralbeamQuickReply === true
+  )
 }
 
 function completedReplies(part: ChatToolCallPart): readonly QuickReply[] {
-  if (part.resultOutcome !== "succeeded") return []
-  // Older tool results contain the choices. New results only acknowledge validated arguments.
-  let value: unknown = part.output
-  if (value === true) {
-    try {
-      value = JSON.parse(part.arguments)
-    } catch {
-      return []
-    }
+  if (part.resultOutcome !== "succeeded" || part.output !== true) return []
+  try {
+    const value: unknown = JSON.parse(part.arguments)
+    return readQuickReplies(
+      value && typeof value === "object" && "replies" in value ? value.replies : undefined,
+    )
+  } catch {
+    return []
   }
-  return readQuickReplies(
-    value && typeof value === "object" && "replies" in value ? value.replies : undefined,
-  )
 }
 
 export function canOfferQuickReplies(state: AstralBeamChatState): boolean {

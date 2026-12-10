@@ -286,7 +286,7 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
       const call = saved.flatMap((row) => row.parts).find((part) => part.type === "tool-call")
       expect(call).toMatchObject({
         executionLocation: "server_api",
-        declaration: { inputSchema: { type: "object" } },
+        metadata: { astralbeamQuickReply: true },
         arguments: JSON.stringify(output),
       })
       expect(saved.at(-1)).toMatchObject({

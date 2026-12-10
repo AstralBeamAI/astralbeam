@@ -4,7 +4,7 @@ import { collectQuickReplies, isQuickReplyToolPart, readQuickReplies } from "./q
 import type { ChatToolCallPart } from "./threads.ts"
 
 const reply = { label: "Explain the result", text: "Explain the result in more detail." }
-const live: ChatToolCallPart = {
+const call: ChatToolCallPart = {
   type: "tool-call",
   name: "suggest_replies",
   id: "native",
@@ -12,11 +12,7 @@ const live: ChatToolCallPart = {
   state: "complete",
   resultOutcome: "succeeded",
   output: true,
-}
-const call: ChatToolCallPart = {
-  ...live,
-  executionLocation: "server_api",
-  declaration: { inputSchema: {} },
+  metadata: { astralbeamQuickReply: true },
 }
 const user: UIMessage = {
   id: "input",
@@ -33,14 +29,9 @@ const answer: UIMessage = {
 const decision: UIMessage = { ...answer, id: "decision", parts: [call] }
 
 test("only the built-in is hidden in live and saved history", () => {
-  const parts: ChatToolCallPart[] = [
-    call,
-    { ...live, metadata: { astralbeamQuickReply: true } },
-    { ...call, executionLocation: "browser" },
-    { ...call, declaration: { source: "mcp", inputSchema: {} } },
-    { ...call, declaration: {} },
-  ]
-  expect(parts.map(isQuickReplyToolPart)).toEqual([true, true, false, false, false])
+  expect(isQuickReplyToolPart(call)).toBe(true)
+  const unmarked: ChatToolCallPart = { ...call, metadata: {} }
+  expect(isQuickReplyToolPart(unmarked)).toBe(false)
 })
 
 test("trailing tool decisions and empty completions attach replies to the visible answer", () => {
