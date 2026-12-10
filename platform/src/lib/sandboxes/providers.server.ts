@@ -1,4 +1,4 @@
-import { and, eq, getTableColumns, sql } from "drizzle-orm"
+import { and, eq, getColumns, sql } from "drizzle-orm"
 import { Context, Effect, Equal, Layer, Result, Schema, Struct } from "effect"
 import { SecureRandom } from "effect/crypto"
 
@@ -84,7 +84,7 @@ interface SaveSandboxProviderInput<Provider extends SandboxProviderId = SandboxP
 
 // The raw text bypasses the column codec, so an unreadable value degrades instead of failing.
 const sandboxProviderColumns = {
-  ...Struct.omit(getTableColumns(sandboxProvider), ["credentials"]),
+  ...Struct.omit(getColumns(sandboxProvider), ["credentials"]),
   // Discard legacy organization-selected images before the column codec decodes them.
   options: sql<unknown>`case when ${sandboxProvider.providerType} in ('docker', 'microsandbox') then '{}'::jsonb else ${sandboxProvider.options} end`,
   storedCredentials: sql<string | null>`${sandboxProvider.credentials}::text`,
