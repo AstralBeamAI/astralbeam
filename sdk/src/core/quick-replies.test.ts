@@ -62,7 +62,7 @@ test.each([" ", "x".repeat(1_001), "\0"])("invalid reply text hides the whole se
 test("only the platform quick reply tool supplies presentation data", () => {
   const hostCall = { ...call, executionLocation: "browser" }
   const mcpCall = { ...call, declaration: { source: "mcp" } }
-  expect(isQuickReplyToolPart(hostCall, true)).toBe(false)
+  expect(isQuickReplyToolPart(hostCall)).toBe(false)
   expect(collectQuickReplies([user, { ...decision, parts: [mcpCall] }, answer])).toBeUndefined()
 })
 

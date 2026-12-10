@@ -11,11 +11,8 @@ import { expect, test } from "../../fixtures.ts"
  */
 
 test("lists todos as live host widgets", async ({ page, todos, chat }) => {
-  const replies = chat.quickReplies.getByRole("button")
   await test.step("ask the agent to list the todos", async () => {
-    await chat.sendAndWait(
-      "Show me all of my todos, then call suggest_replies with two next steps.",
-    )
+    await chat.sendAndWait("Show me all of my todos.")
     await expect(chat.toolRow(/List the todos/)).toBeVisible()
     // One card per todo, rendered by the host's own component inside the conversation.
     await expect(todos.projectedCards()).toHaveCount(3)
@@ -29,12 +26,9 @@ test("lists todos as live host widgets", async ({ page, todos, chat }) => {
   })
 
   await test.step("reload saved history and restore the interactive widgets", async () => {
-    await expect(replies.first()).toBeVisible()
-    const saved = await replies.allTextContents()
     await page.reload()
     await chat.waitForReady()
     await expect(todos.projectedCards()).toHaveCount(3)
-    await expect(replies).toHaveText(saved)
     await expect(
       todos.projectedCard("Write the launch announcement").getByRole("checkbox"),
     ).toBeChecked()

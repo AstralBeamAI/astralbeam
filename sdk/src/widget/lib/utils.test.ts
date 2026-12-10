@@ -17,19 +17,19 @@ test("participant transcripts hide suggestion calls and retain unchanged mixed m
     state: "complete",
     arguments: "{}",
     id: "live",
+    metadata: { astralbeamQuickReply: true },
   }
   const saved = { ...live, id: "saved", executionLocation: "server_api" }
-  const host = { ...live, id: "host", executionLocation: "browser" }
+  const host = { ...live, id: "host", metadata: {} }
   const mcp = { ...saved, id: "mcp", declaration: { source: "mcp" } }
   const mixed: UIMessage = {
     role: "assistant",
     id: "answer",
     parts: [text, saved, host, mcp, live],
   }
-  const visible = participantTranscriptMessage(mixed, true)
+  const visible = participantTranscriptMessage(mixed)
   expect(visible.parts).toEqual([text, host, mcp])
-  expect(participantTranscriptMessage(mixed, false).parts).toEqual([text, host, mcp, live])
-  expect(participantTranscriptMessage(mixed, true)).toBe(visible)
+  expect(participantTranscriptMessage(mixed)).toBe(visible)
   expect(mixed.parts).toHaveLength(5)
 })
 

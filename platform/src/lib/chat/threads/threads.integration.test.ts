@@ -11,6 +11,7 @@ import { fileObject } from "@/db/schema/files"
 import { ChatFiles } from "../attachments/attachments"
 import { CHAT_ATTACHMENT_MAX_FILENAME_LENGTH } from "../attachments/constants"
 import { and, eq, like, sql } from "drizzle-orm"
+import { EventType } from "@tanstack/ai"
 import { fakeText } from "@tanstack/ai/testing"
 import { chat } from "@tanstack/ai-effect"
 import { Effect, Layer, ManagedRuntime, Stream } from "effect"
@@ -272,9 +273,13 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
         threadId: thread.id,
         middleware: bridge.middleware,
       })
-      await runtime.runPromise(
-        Stream.runDrain(managedChatDelivery({ source, managed, state: bridge.state })),
+      const chunks = await runtime.runPromise(
+        Stream.runCollect(managedChatDelivery({ source, managed, state: bridge.state })),
       )
+      expect(chunks.find((chunk) => chunk.type === EventType.TOOL_CALL_START)).toMatchObject({
+        toolCallName: chatQuickRepliesTool.name,
+        metadata: { astralbeamQuickReply: true },
+      })
       const saved = (await runtime.runPromise(service.history({ scope, id: thread.id }))).map(
         messageResource,
       )

@@ -310,7 +310,14 @@ function managedPublicChunk(state: ManagedChatStreamState, chunk: StreamChunk): 
     return { ...chunk, messageId }
   }
   if (chunk.type === EventType.TOOL_CALL_START) {
-    return { ...chunk, parentMessageId: state.claim.assistantMessageId }
+    return {
+      ...chunk,
+      parentMessageId: state.claim.assistantMessageId,
+      ...(chunk.toolCallName === chatQuickRepliesTool.name &&
+      state.tools.includes(chatQuickRepliesTool)
+        ? { metadata: { ...chunk.metadata, astralbeamQuickReply: true } }
+        : {}),
+    }
   }
   return chunk
 }

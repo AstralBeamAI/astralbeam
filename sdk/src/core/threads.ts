@@ -43,6 +43,7 @@ export type ChatToolCallPart = Extract<UIMessage["parts"][number], { type: "tool
   savedToolTitle?: string
   executionLocation?: string
   declaration?: { source?: string }
+  metadata?: { astralbeamQuickReply?: boolean }
   resultOutcome?: "succeeded" | "failed" | "skipped" | "unknown"
 }
 

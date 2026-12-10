@@ -1,9 +1,8 @@
 import type { UIMessage } from "@tanstack/ai-client"
-import { webPartMetadata } from "./web.ts"
 import type { AstralBeamChatState } from "./session.ts"
 import type { ChatToolCallPart, SavedMessageMetadata } from "./threads.ts"
 
-export const SUGGEST_REPLIES_TOOL = "suggest_replies"
+const SUGGEST_REPLIES_TOOL = "suggest_replies"
 
 /** A short button label and the complete editable message it inserts. */
 export interface QuickReply {
@@ -31,7 +30,7 @@ function isQuickReplyText(text: unknown, limit: number): text is string {
 
 /** Validates generated or host-provided presentation data without trusting tool arguments. */
 export function readQuickReplies(value: unknown): readonly QuickReply[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 3) return []
+  if (!Array.isArray(value) || value.length > 3) return []
   const candidates: readonly unknown[] = value
   const replies: QuickReply[] = []
   for (const reply of candidates) {
@@ -51,20 +50,15 @@ export function readQuickReplies(value: unknown): readonly QuickReply[] {
   return replies
 }
 
-/** The live stream precedes durable tool metadata. Stored calls carry their actual execution location. */
+/** Live calls carry a server marker. Saved calls carry their execution location. */
 export function isQuickReplyToolPart(
   part: UIMessage["parts"][number],
-  liveQuickReplies = false,
 ): part is ChatToolCallPart & { name: typeof SUGGEST_REPLIES_TOOL } {
   if (part.type !== "tool-call" || part.name !== SUGGEST_REPLIES_TOOL) return false
   const saved: ChatToolCallPart = part
   if (saved.executionLocation !== undefined)
     return saved.executionLocation === "server_api" && saved.declaration?.source !== "mcp"
-  return (
-    liveQuickReplies &&
-    saved.applicationPartId === undefined &&
-    !webPartMetadata(part).providerExecuted
-  )
+  return saved.metadata?.astralbeamQuickReply === true
 }
 
 export function canOfferQuickReplies(state: AstralBeamChatState): boolean {

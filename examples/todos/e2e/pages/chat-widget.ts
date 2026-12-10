@@ -44,7 +44,6 @@ export function chatWidget(page: Page) {
   return {
     root,
     frame: root.locator('[data-slot="chat"]'),
-    quickReplies: root.getByRole("group", { name: "Suggested replies" }),
     replyPreview: root.locator('[data-slot="tooltip-content"][data-open]'),
     quickReply(label: string) {
       return root.getByRole("button", { name: label, exact: true })

@@ -38,11 +38,7 @@ import { hostSlotName, useHostSlots } from "./use-host-slots.ts"
 import { QuickReplies } from "./components/quick-replies.tsx"
 import { useComposerDraft } from "./use-composer-draft.ts"
 import { useWidgetRenders } from "./use-widget-renders.ts"
-import {
-  SUGGEST_REPLIES_TOOL,
-  canOfferQuickReplies,
-  readQuickReplies,
-} from "../core/quick-replies.ts"
+import { canOfferQuickReplies, readQuickReplies } from "../core/quick-replies.ts"
 
 // Keep an absent widget catalog stable across view updates.
 const NO_WIDGETS: Record<string, WidgetDefinition> = {}
@@ -175,12 +171,7 @@ export function ChatWidget({
     attachments.push(picked!.draft.status === "error" ? picked!.draft : file)
   }
   const streamBusy = status === "submitted" || status === "streaming"
-  const liveQuickReplies =
-    session.quickReplies === true && !Object.hasOwn(session.tools ?? {}, SUGGEST_REPLIES_TOOL)
-  const transcriptMessages = useMemo(
-    () => messages.map((message) => participantTranscriptMessage(message, liveQuickReplies)),
-    [messages, liveQuickReplies],
-  )
+  const transcriptMessages = useMemo(() => messages.map(participantTranscriptMessage), [messages])
   const awaitingReply = streamBusy && !lastPartInProgress(transcriptMessages)
   const authPending = auth.status === "loading"
   const authError = auth.status === "error" ? auth.error : undefined

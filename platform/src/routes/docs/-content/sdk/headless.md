@@ -78,6 +78,8 @@ Set `quickReplies: true` on `createAstralBeamChat` or `useAstralBeamChat`. When 
 
 In a custom view, render choices below that answer while the draft is empty. On selection, check that the reply set and draft are still current, then copy the reply’s `text` into the composer and focus it. Send only on the user’s normal send action. Use `isQuickReplyToolPart(part)` from the core entry to identify saved suggestion calls. Host tools can use the same name.
 
+If your app uses shadcn/ui, render each label with its [Suggestion pattern](https://ui.shadcn.com/docs/ai-elements/base/suggestion). Use your existing Tooltip to preview the full text on hover and keyboard focus when it differs from the label. Wire the Button to your draft setter.
+
 ## Saved conversation controls
 
 Open a saved conversation the current user can access:
