@@ -42,6 +42,7 @@ import {
 import { chatModelOutputOptions, createChatAdapter } from "./adapter"
 import { chatWebTools } from "./web"
 import { createChatAttachmentTools } from "./attachments/tools"
+import { chatQuickRepliesTool } from "./quick-replies"
 import {
   createChatAttachmentSnapshotMiddleware,
   ChatFiles,
@@ -340,12 +341,18 @@ export class Chat extends Context.Service<
             if (log && sandboxTools.length > 0) {
               yield* log("sandbox", `${sandboxTools.length} sandbox tools declared`)
             }
+            const suggestionTools =
+              params.forwardedProps.quickReplies === true &&
+              !params.tools.some((tool) => tool.name === chatQuickRepliesTool.name)
+                ? [chatQuickRepliesTool]
+                : []
             const collectTools = () =>
               unknownOutcome
                 ? webTools
                 : mergeAgentTools(
                     [
                       ...webTools,
+                      ...suggestionTools,
                       ...mcp.tools,
                       ...sandboxTools,
                       ...createChatAttachmentTools(files, { sandbox: Boolean(session) }),

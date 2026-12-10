@@ -263,6 +263,17 @@ export const ChatHistoryPageEncodedMessagesItemState = {
   interrupted: "interrupted",
 } as const
 
+export type ChatHistoryPageEncodedMessagesItemTurnState =
+  | (typeof ChatHistoryPageEncodedMessagesItemTurnState)[keyof typeof ChatHistoryPageEncodedMessagesItemTurnState]
+  | null
+
+export const ChatHistoryPageEncodedMessagesItemTurnState = {
+  running: "running",
+  waiting: "waiting",
+  completed: "completed",
+  interrupted: "interrupted",
+} as const
+
 export type ChatHistoryPageEncodedMessagesItemPartsItem = { [key: string]: unknown }
 
 export type ChatHistoryPageEncodedMessagesItem = {
@@ -270,6 +281,8 @@ export type ChatHistoryPageEncodedMessagesItem = {
   role: ChatHistoryPageEncodedMessagesItemRole
   state: ChatHistoryPageEncodedMessagesItemState
   parent_message_id: string | null
+  turn_message_id: string | null
+  turn_state: ChatHistoryPageEncodedMessagesItemTurnState
   parts: ChatHistoryPageEncodedMessagesItemPartsItem[]
   author_tenant_user_id: string | null
   client_message_id?: string
@@ -440,10 +453,11 @@ export interface ChatSubmissionReceiptEncoded {
 
 export type ChatRunInputForwardedProps = { [key: string]: unknown } & {
   clientId: string
+  quickReplies?: boolean
 }
 
 /**
- * AG-UI RunAgentInput, validated by TanStack AI. Use the saved conversation UUID as threadId, send exactly one new user message and set forwardedProps.clientId. The server appends to the current history path, loads saved context, and uses the conversation's selected agent. Replacement history, resume entries, and systemPrompt are rejected. forwardedProps.debug is development-only. Maximum request size: 32 MiB.
+ * AG-UI RunAgentInput, validated by TanStack AI. Use the saved conversation UUID as threadId, send exactly one new user message and set forwardedProps.clientId. The server appends to the current history path, loads saved context, and uses the conversation's selected agent. Replacement history, resume entries, and systemPrompt are rejected. Set forwardedProps.quickReplies to true to allow optional draft suggestions for this turn. forwardedProps.debug is development-only. Maximum request size: 32 MiB.
  */
 export interface ChatRunInput {
   threadId: string
@@ -484,6 +498,17 @@ export const ChatMessageEncodedState = {
   interrupted: "interrupted",
 } as const
 
+export type ChatMessageEncodedTurnState =
+  | (typeof ChatMessageEncodedTurnState)[keyof typeof ChatMessageEncodedTurnState]
+  | null
+
+export const ChatMessageEncodedTurnState = {
+  running: "running",
+  waiting: "waiting",
+  completed: "completed",
+  interrupted: "interrupted",
+} as const
+
 export type ChatMessageEncodedPartsItem = { [key: string]: unknown }
 
 export interface ChatMessageEncoded {
@@ -491,6 +516,8 @@ export interface ChatMessageEncoded {
   role: ChatMessageEncodedRole
   state: ChatMessageEncodedState
   parent_message_id: string | null
+  turn_message_id: string | null
+  turn_state: ChatMessageEncodedTurnState
   parts: ChatMessageEncodedPartsItem[]
   author_tenant_user_id: string | null
   client_message_id?: string
