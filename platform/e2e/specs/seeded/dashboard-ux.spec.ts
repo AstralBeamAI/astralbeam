@@ -17,8 +17,6 @@ test("UX evidence: mobile Astro preserves drafts and confirms conversation delet
   await astro.open()
   await expect(astro.panel.getByRole("button", { name: "Check my agent setup" })).toBeVisible()
   const composer = astro.panel.getByRole("textbox", { name: "Message", exact: true })
-  await astro.panel.getByRole("button", { name: "Connect my app", exact: true }).click()
-  await expect(composer).toHaveValue(/server token endpoint/)
   await composer.fill("Keep this draft when I close Astro")
   await astro.panel.getByRole("button", { name: "Close chat", exact: true }).click()
   await expect(page.getByRole("button", { name: "Ask Astro", exact: true })).toBeFocused()

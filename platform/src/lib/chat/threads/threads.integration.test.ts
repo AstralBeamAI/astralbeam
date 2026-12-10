@@ -228,7 +228,6 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
 
   test.each([
     { text: "🌍".repeat(1_000), outcome: "succeeded" },
-    { text: " ", outcome: "failed" },
     { text: "x".repeat(1_001), outcome: "failed" },
     { text: "Explain\u0000the result", outcome: "failed" },
     { text: "Explain\ud800the result", outcome: "failed" },

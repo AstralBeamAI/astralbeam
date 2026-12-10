@@ -1,7 +1,6 @@
 import { AstralBeamChat, type AstralBeamChatProps, defineWidget } from "@astralbeam/sdk/react"
 import { ArrowUpRightIcon, CheckIcon, StarFourIcon } from "@phosphor-icons/react"
 import { useParams } from "@tanstack/react-router"
-import { useMemo } from "react"
 import { z } from "zod"
 import { type Issue, type Workspace } from "@/lib/model.ts"
 import { demoStore } from "@/lib/store.ts"
@@ -37,19 +36,15 @@ export function Astro({
   })
   const issue = issueId && workspace.issues.find((entry) => entry.id === issueId)
   const issueKey = issue ? `${workspace.prefix}-${issue.number}` : undefined
-  const starters = useMemo(
-    () =>
-      issueKey
-        ? [
-            {
-              label: `Summarize ${issueKey}`,
-              text: `Summarize ${issueKey}, including its status, priority, and owner.`,
-            },
-            ...workspaceStarters,
-          ]
-        : workspaceStarters,
-    [issueKey],
-  )
+  const starters = issueKey
+    ? [
+        {
+          label: `Summarize ${issueKey}`,
+          text: `Summarize ${issueKey}, including its status, priority, and owner.`,
+        },
+        ...workspaceStarters,
+      ]
+    : workspaceStarters
   return (
     <AstralBeamChat
       apiUrl={import.meta.env.VITE_ASTRALBEAM_API_URL || "https://astralbeam.ai/api"}

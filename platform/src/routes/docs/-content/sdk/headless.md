@@ -74,11 +74,7 @@ Import transcript helpers from `@astralbeam/sdk/core`:
 
 ## Quick replies
 
-Set `quickReplies: true` on `createAstralBeamChat` or `useAstralBeamChat`. When choices are available, `chat.getState().quickReplies` contains the final answer’s `messageId` and a `replies` array. A shared styled view renders these automatically.
-
-In a custom view, render choices below that answer while the draft is empty. On selection, check that the reply set and draft are still current, then copy the reply’s `text` into the composer and focus it. Send only on the user’s normal send action. Use `isQuickReplyToolPart(part)` from the core entry to identify saved suggestion calls. Host tools can use the same name.
-
-If your app uses shadcn/ui, render each label with its [Suggestion pattern](https://ui.shadcn.com/docs/ai-elements/base/suggestion). Use your existing Tooltip to preview the full text on hover and keyboard focus when it differs from the label. Wire the Button to your draft setter.
+Set `quickReplies: true` on the session. A shared styled view renders the choices automatically. In a custom view, use `chat.getState().quickReplies` to render `replies` below `messageId`, using a button such as shadcn/ui’s [Suggestion](https://ui.shadcn.com/docs/ai-elements/base/suggestion). On selection, check that the set and empty draft are still current, then fill and focus the composer. The core export `isQuickReplyToolPart(part)` identifies internal suggestion calls, even when a host tool uses the same name.
 
 ## Saved conversation controls
 

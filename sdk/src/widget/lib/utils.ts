@@ -1,5 +1,4 @@
 import type { UIMessage } from "@tanstack/ai-client"
-import { isQuickReplyToolPart } from "../../core/quick-replies.ts"
 import type { WidgetDefinition } from "../../lib/types.ts"
 import { citedWebText, webPartMetadata } from "../../core/web.ts"
 import { isAstralBeamApiError } from "../../api/api.ts"
@@ -46,19 +45,6 @@ export function getWidget(
 // into the oldest matching <slot> in the transcript instead of the newest.
 export function slotNameForToolCall(toolCallId: string): string {
   return `${WIDGET_SLOT_PREFIX}${toolCallId}`
-}
-
-// Reuse previously projected snapshots so older messages keep their identity during streaming.
-const participantMessages = new WeakMap<UIMessage, UIMessage>()
-
-export function participantTranscriptMessage(message: UIMessage): UIMessage {
-  if (message.role !== "assistant") return message
-  const cached = participantMessages.get(message)
-  if (cached) return cached
-  const parts = message.parts.filter((part) => !isQuickReplyToolPart(part))
-  const visible = parts.length === message.parts.length ? message : { ...message, parts }
-  participantMessages.set(message, visible)
-  return visible
 }
 
 export function getMessageText(message: UIMessage): string {

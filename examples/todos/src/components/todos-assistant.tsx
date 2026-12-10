@@ -98,7 +98,6 @@ export function TodosAssistant(
         title={CHAT_TITLE}
         resizeContainer={resizeContainer}
         emptyHeadline="What would you like to get done?"
-        emptyDescription="Try asking to list your tasks, add a new task, or mark one complete."
         conversationStarters={conversationStarters}
         tools={tools}
         widgets={{

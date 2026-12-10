@@ -14,9 +14,15 @@ export function isSettledToolCall(part: { state: string; output?: unknown }): bo
 // A busy stream can be silent for a while (server-side reasoning, follow-ups after tool
 // results), so a "Thinking…" affordance shows until the newest assistant part visibly
 // makes progress.
-export function lastPartInProgress(messages: readonly UIMessage[]): boolean {
+export function lastPartInProgress(
+  messages: readonly UIMessage[],
+  hidePart?: (part: UIMessage["parts"][number]) => boolean,
+): boolean {
   const lastMessage = messages.at(-1)
-  const lastPart = lastMessage?.role === "assistant" ? lastMessage.parts.at(-1) : undefined
+  if (lastMessage?.role !== "assistant") return false
+  const lastPart = hidePart
+    ? lastMessage.parts.findLast((part) => !hidePart(part))
+    : lastMessage.parts.at(-1)
   return (
     lastPart != null &&
     (((lastPart.type === "text" || lastPart.type === "thinking") && lastPart.content.length > 0) ||

@@ -28,17 +28,16 @@ import { authenticationIdentity } from "../core/auth.ts"
 import { newUuid } from "../core/threads.ts"
 import { chatDraftIdentity } from "../lib/drafts.ts"
 import type { DraftAttachment, QuestionnaireAnswer } from "./lib/types.ts"
-import {
-  describeUsageLimit,
-  hasPendingToolRun,
-  lastPartInProgress,
-  participantTranscriptMessage,
-} from "./lib/utils.ts"
+import { describeUsageLimit, hasPendingToolRun, lastPartInProgress } from "./lib/utils.ts"
 import { hostSlotName, useHostSlots } from "./use-host-slots.ts"
 import { QuickReplies } from "./components/quick-replies.tsx"
 import { useComposerDraft } from "./use-composer-draft.ts"
 import { useWidgetRenders } from "./use-widget-renders.ts"
-import { canOfferQuickReplies, readQuickReplies } from "../core/quick-replies.ts"
+import {
+  canOfferQuickReplies,
+  isQuickReplyToolPart,
+  readQuickReplies,
+} from "../core/quick-replies.ts"
 
 // Keep an absent widget catalog stable across view updates.
 const NO_WIDGETS: Record<string, WidgetDefinition> = {}
@@ -171,8 +170,7 @@ export function ChatWidget({
     attachments.push(picked!.draft.status === "error" ? picked!.draft : file)
   }
   const streamBusy = status === "submitted" || status === "streaming"
-  const transcriptMessages = useMemo(() => messages.map(participantTranscriptMessage), [messages])
-  const awaitingReply = streamBusy && !lastPartInProgress(transcriptMessages)
+  const awaitingReply = streamBusy && !lastPartInProgress(messages, isQuickReplyToolPart)
   const authPending = auth.status === "loading"
   const authError = auth.status === "error" ? auth.error : undefined
   const isBusy =
@@ -340,9 +338,12 @@ export function ChatWidget({
     [options.conversationStarters],
   )
   const choices =
-    messages.length === 0 && !chatState.messagesCursor ? starters : chatState.quickReplies?.replies
+    chatState.quickReplies?.replies ??
+    (messages.length === 0 && !chatState.messagesCursor && canOfferQuickReplies(chatState)
+      ? starters
+      : undefined)
   const suggestedReplies =
-    !composerBusy && !composer.text && canOfferQuickReplies(chatState) && choices?.length ? (
+    !composerBusy && !composer.text && choices?.length ? (
       <QuickReplies
         replies={choices}
         onSelect={(text) => {
@@ -452,7 +453,8 @@ export function ChatWidget({
           suggestedReplies={suggestedReplies}
           replyMessageId={chatState.quickReplies?.messageId}
           readOnly={chatState.thread?.role === "viewer"}
-          messages={transcriptMessages}
+          messages={messages}
+          hidePart={isQuickReplyToolPart}
           submission={submission}
           onRetrySubmission={retryBesideMessage ? chat.retry : undefined}
           currentTenantUserId={auth.status === "ready" ? auth.currentUser.user.id : undefined}

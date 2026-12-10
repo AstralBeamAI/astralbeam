@@ -4,16 +4,19 @@ import { collectQuickReplies, isQuickReplyToolPart, readQuickReplies } from "./q
 import type { ChatToolCallPart } from "./threads.ts"
 
 const reply = { label: "Explain the result", text: "Explain the result in more detail." }
-const call: ChatToolCallPart = {
+const live: ChatToolCallPart = {
   type: "tool-call",
   name: "suggest_replies",
   id: "native",
   arguments: JSON.stringify({ replies: [reply] }),
   state: "complete",
   resultOutcome: "succeeded",
+  output: true,
+}
+const call: ChatToolCallPart = {
+  ...live,
   executionLocation: "server_api",
   declaration: { inputSchema: {} },
-  output: true,
 }
 const user: UIMessage = {
   id: "input",
@@ -29,11 +32,15 @@ const answer: UIMessage = {
 }
 const decision: UIMessage = { ...answer, id: "decision", parts: [call] }
 
-test("a completed turn anchors replies to its final answer", () => {
-  expect(collectQuickReplies([user, decision, answer])).toEqual({
-    messageId: answer.id,
-    replies: [reply],
-  })
+test("only the built-in is hidden in live and saved history", () => {
+  const parts: ChatToolCallPart[] = [
+    call,
+    { ...live, metadata: { astralbeamQuickReply: true } },
+    { ...call, executionLocation: "browser" },
+    { ...call, declaration: { source: "mcp", inputSchema: {} } },
+    { ...call, declaration: {} },
+  ]
+  expect(parts.map(isQuickReplyToolPart)).toEqual([true, true, false, false, false])
 })
 
 test("trailing tool decisions and empty completions attach replies to the visible answer", () => {
@@ -69,15 +76,6 @@ test("later input and interleaved completions cannot revive older suggestions", 
 
 test.each([" ", "x".repeat(1_001), "\0"])("invalid reply text hides the whole set", (text) => {
   expect(readQuickReplies([reply, { label: "More", text }])).toEqual([])
-})
-
-test("only the platform quick reply tool supplies presentation data", () => {
-  const hostCall = { ...call, executionLocation: "browser" }
-  const mcpCall = { ...call, declaration: { inputSchema: {}, source: "mcp" } }
-  const unknownCall = { ...call, declaration: undefined }
-  expect(isQuickReplyToolPart(hostCall)).toBe(false)
-  expect(isQuickReplyToolPart(unknownCall)).toBe(false)
-  expect(collectQuickReplies([user, { ...decision, parts: [mcpCall] }, answer])).toBeUndefined()
 })
 
 test("visually identical labels produce one choice and preserve its draft formatting", () => {

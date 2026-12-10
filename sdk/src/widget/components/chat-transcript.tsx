@@ -1,4 +1,4 @@
-import { Fragment, memo, type ReactNode, useEffect, useRef } from "react"
+import { memo, type ReactNode, useEffect, useRef } from "react"
 import { normalizeToUIMessage, type UIMessage } from "@tanstack/ai-client"
 import { WarningCircleIcon } from "@phosphor-icons/react"
 import { Button } from "@/widget/components/ui/button"
@@ -29,6 +29,7 @@ interface ChatTranscriptProps {
   replyMessageId?: string | undefined
   readOnly?: boolean | undefined
   messages: readonly UIMessage[]
+  hidePart?: ((part: UIMessage["parts"][number]) => boolean) | undefined
   submission?: ChatSubmission | undefined
   onRetrySubmission?: (() => Promise<unknown>) | undefined
   /** Name of the host's empty-state slot; when set, it replaces the default empty state. */
@@ -62,19 +63,21 @@ const LATEST_TURN = "[content-visibility:visible]"
 
 // The latest turn only grows: a reply mounts with its first visible content, behind the Thinking
 // marker until then. Saved interrupted and draft replies show a marker, so they count as content.
-const hasVisibleContent = (message: UIMessage) => {
+const hasVisibleContent = (message: UIMessage, hidePart: ChatTranscriptProps["hidePart"]) => {
   const saved = message.metadata?.astralbeam as SavedMessageMetadata | undefined
   return (
     message.role !== "assistant" ||
     saved?.state === "interrupted" ||
     saved?.state === "draft" ||
-    message.parts.some(hasTranscriptContent)
+    message.parts.some((part) => hasTranscriptContent(part) && !hidePart?.(part))
   )
 }
 
 // Memoized so a streamed chunk re-renders only the message it changed.
 const TranscriptMessage = memo(function TranscriptMessage({
   message,
+  hidePart,
+  suggestedReplies,
   streaming,
   readOnly,
   latestTurn,
@@ -96,8 +99,11 @@ const TranscriptMessage = memo(function TranscriptMessage({
   | "interactiveToolIds"
   | "onQuestionnaireAnswers"
   | "onRetrySubmission"
+  | "suggestedReplies"
+  | "hidePart"
 > & { message: UIMessage; streaming: boolean; readOnly: boolean; latestTurn: boolean }) {
   const saved = message.metadata?.astralbeam as SavedMessageMetadata | undefined
+  const parts = hidePart ? message.parts.filter((part) => !hidePart(part)) : message.parts
   const active =
     streaming && !readOnly && message.role === "assistant" && saved?.state !== "interrupted"
   const anotherParticipant =
@@ -113,7 +119,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
           {message.role === "user" ? (
             <UserMessageBody message={message} />
           ) : (
-            message.parts.map((part, partIndex) => (
+            parts.map((part, partIndex) => (
               <PartErrorBoundary key={part.type === "tool-call" ? part.id : partIndex}>
                 <AssistantPart
                   readOnly={readOnly}
@@ -121,9 +127,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
                   widgets={widgets}
                   toolTitles={toolTitles}
                   serverToolTitles={serverToolTitles}
-                  streaming={
-                    active && (part.type !== "thinking" || partIndex === message.parts.length - 1)
-                  }
+                  streaming={active && (part.type !== "thinking" || partIndex === parts.length - 1)}
                   activeSlots={activeSlots}
                   interactiveToolIds={interactiveToolIds}
                   interrupted={saved?.state === "interrupted"}
@@ -170,6 +174,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
           )}
         </MessageContent>
       </Message>
+      {suggestedReplies && <div className="mt-3">{suggestedReplies}</div>}
     </MessageScrollerItem>
   )
 })
@@ -179,6 +184,7 @@ export function ChatTranscript({
   replyMessageId,
   readOnly = false,
   messages,
+  hidePart,
   submission,
   onRetrySubmission,
   emptySlot,
@@ -223,7 +229,7 @@ export function ChatTranscript({
       element.removeEventListener("scroll", loadEarlier)
     }
   }, [hasOlder, loadingOlder, loadingHistory, messages, onLoadOlder])
-  let shown = messages.filter(hasVisibleContent)
+  let shown = messages.filter((message) => hasVisibleContent(message, hidePart))
   let failedMessage: UIMessage | undefined
   if (submission) {
     // Use the exact submission identity. Another tab can send the same text and files.
@@ -307,23 +313,23 @@ export function ChatTranscript({
         <MessageScrollerViewport preserveScrollOnPrepend ref={viewport}>
           <MessageScrollerContent aria-busy={isBusy} className="gap-3 px-(--card-spacing) py-2">
             {shown.map((message, index) => (
-              <Fragment key={message.id}>
-                <TranscriptMessage
-                  message={message}
-                  latestTurn={index >= turnStart}
-                  streaming={streaming && message === messages.at(-1)}
-                  readOnly={readOnly}
-                  currentTenantUserId={currentTenantUserId}
-                  widgets={widgets}
-                  toolTitles={toolTitles}
-                  serverToolTitles={serverToolTitles}
-                  activeSlots={activeSlots}
-                  interactiveToolIds={interactiveToolIds}
-                  onQuestionnaireAnswers={onQuestionnaireAnswers}
-                  onRetrySubmission={message === failedMessage ? onRetrySubmission : undefined}
-                />
-                {message.id === replyMessageId && suggestedReplies}
-              </Fragment>
+              <TranscriptMessage
+                key={message.id}
+                message={message}
+                hidePart={hidePart}
+                suggestedReplies={message.id === replyMessageId ? suggestedReplies : undefined}
+                latestTurn={index >= turnStart}
+                streaming={streaming && message === messages.at(-1)}
+                readOnly={readOnly}
+                currentTenantUserId={currentTenantUserId}
+                widgets={widgets}
+                toolTitles={toolTitles}
+                serverToolTitles={serverToolTitles}
+                activeSlots={activeSlots}
+                interactiveToolIds={interactiveToolIds}
+                onQuestionnaireAnswers={onQuestionnaireAnswers}
+                onRetrySubmission={message === failedMessage ? onRetrySubmission : undefined}
+              />
             ))}
             {(awaitingReply || preparingContext) && (
               <MessageScrollerItem messageId="astralbeam-thinking" className={LATEST_TURN}>
