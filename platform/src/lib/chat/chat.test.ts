@@ -322,6 +322,7 @@ describe("Chat.run", () => {
             id: "part",
             type: "tool-call",
             name: "suggest_replies",
+            declaration: { inputSchema: {} },
             arguments: "{}",
             toolCallId: "call",
             executionLocation: "server_api",

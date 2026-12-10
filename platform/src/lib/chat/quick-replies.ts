@@ -30,8 +30,8 @@ export const chatQuickRepliesTool = toolDefinition({
     "Skip acknowledgments and turns without a clear follow-up. Use distinct short labels and complete plain text. " +
     "Selection only fills an editable draft. Never treat it as consent or an answer, include secrets, or repeat the suggestions in prose.",
   inputSchema: chatQuickRepliesToolSchema,
-  outputSchema: chatQuickRepliesToolSchema,
-}).server((input) => input)
+  outputSchema: { type: "boolean" },
+}).server(() => true)
 
 /** A saved decision consumes this turn's offer, including when its arguments failed validation. */
 export function turnAttemptedQuickReplies(
@@ -45,8 +45,11 @@ export function turnAttemptedQuickReplies(
       message.payload.parts.some(
         (part) =>
           part.type === "tool-call" &&
+          part.name === chatQuickRepliesTool.name &&
           part.executionLocation === "server_api" &&
-          part.name === chatQuickRepliesTool.name,
+          Schema.is(Schema.JsonObject)(part.declaration) &&
+          part.declaration.inputSchema !== undefined &&
+          part.declaration.source !== "mcp",
       ),
   )
 }

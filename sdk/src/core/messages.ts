@@ -1,6 +1,10 @@
 import type { UIMessage } from "@tanstack/ai-client"
 import { ASK_QUESTIONNAIRE_TOOL } from "./protocol.ts"
 
+export function hasTranscriptContent(part: UIMessage["parts"][number]): boolean {
+  return (part.type !== "text" && part.type !== "thinking") || part.content.length > 0
+}
+
 // A tool may legitimately resolve with a null output, so "settled" checks the state
 // too; an output-only check would read such a call as still running.
 export function isSettledToolCall(part: { state: string; output?: unknown }): boolean {

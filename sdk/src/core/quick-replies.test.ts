@@ -8,11 +8,12 @@ const call: ChatToolCallPart = {
   type: "tool-call",
   name: "suggest_replies",
   id: "native",
-  arguments: "{}",
+  arguments: JSON.stringify({ replies: [reply] }),
   state: "complete",
   resultOutcome: "succeeded",
   executionLocation: "server_api",
-  output: { replies: [reply] },
+  declaration: { inputSchema: {} },
+  output: true,
 }
 const user: UIMessage = {
   id: "input",
@@ -23,7 +24,7 @@ const user: UIMessage = {
 const answer: UIMessage = {
   id: "answer",
   role: "assistant",
-  parts: [],
+  parts: [{ type: "text", content: "The review is complete." }],
   metadata: { astralbeam: { state: "complete", turnMessageId: user.id } },
 }
 const decision: UIMessage = { ...answer, id: "decision", parts: [call] }
@@ -33,6 +34,17 @@ test("a completed turn anchors replies to its final answer", () => {
     messageId: answer.id,
     replies: [reply],
   })
+})
+
+test("trailing tool decisions and empty completions attach replies to the visible answer", () => {
+  const failed = { ...call, resultOutcome: "failed" as const }
+  const decisions = { ...decision, parts: [call, failed] }
+  const empty = { ...answer, id: "final", parts: [] }
+  expect(collectQuickReplies([user, answer, decisions, empty])).toEqual({
+    messageId: answer.id,
+    replies: [reply],
+  })
+  expect(collectQuickReplies([user, decisions, empty])).toBeUndefined()
 })
 
 test.each(["running", "waiting", "interrupted"])(
@@ -61,8 +73,10 @@ test.each([" ", "x".repeat(1_001), "\0"])("invalid reply text hides the whole se
 
 test("only the platform quick reply tool supplies presentation data", () => {
   const hostCall = { ...call, executionLocation: "browser" }
-  const mcpCall = { ...call, declaration: { source: "mcp" } }
+  const mcpCall = { ...call, declaration: { inputSchema: {}, source: "mcp" } }
+  const unknownCall = { ...call, declaration: undefined }
   expect(isQuickReplyToolPart(hostCall)).toBe(false)
+  expect(isQuickReplyToolPart(unknownCall)).toBe(false)
   expect(collectQuickReplies([user, { ...decision, parts: [mcpCall] }, answer])).toBeUndefined()
 })
 

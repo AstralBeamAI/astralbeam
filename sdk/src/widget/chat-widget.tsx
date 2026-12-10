@@ -450,6 +450,7 @@ export function ChatWidget({
         <ChatTranscript
           preparingContext={chatState.preparingContext}
           suggestedReplies={suggestedReplies}
+          replyMessageId={chatState.quickReplies?.messageId}
           readOnly={chatState.thread?.role === "viewer"}
           messages={transcriptMessages}
           submission={submission}

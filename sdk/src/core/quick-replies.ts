@@ -1,4 +1,5 @@
 import type { UIMessage } from "@tanstack/ai-client"
+import { hasTranscriptContent } from "./messages.ts"
 import type { AstralBeamChatState } from "./session.ts"
 import type { ChatToolCallPart, SavedMessageMetadata } from "./threads.ts"
 
@@ -50,15 +51,35 @@ export function readQuickReplies(value: unknown): readonly QuickReply[] {
   return replies
 }
 
-/** Live calls carry a server marker. Saved calls carry their execution location. */
+/** Unknown tool calls also persist as server_api, but have no declared input schema. */
 export function isQuickReplyToolPart(
   part: UIMessage["parts"][number],
 ): part is ChatToolCallPart & { name: typeof SUGGEST_REPLIES_TOOL } {
   if (part.type !== "tool-call" || part.name !== SUGGEST_REPLIES_TOOL) return false
   const saved: ChatToolCallPart = part
   if (saved.executionLocation !== undefined)
-    return saved.executionLocation === "server_api" && saved.declaration?.source !== "mcp"
+    return (
+      saved.executionLocation === "server_api" &&
+      saved.declaration?.inputSchema !== undefined &&
+      saved.declaration.source !== "mcp"
+    )
   return saved.metadata?.astralbeamQuickReply === true
+}
+
+function completedReplies(part: ChatToolCallPart): readonly QuickReply[] {
+  if (part.resultOutcome !== "succeeded") return []
+  // Older tool results contain the choices. New results only acknowledge validated arguments.
+  let value: unknown = part.output
+  if (value === true) {
+    try {
+      value = JSON.parse(part.arguments)
+    } catch {
+      return []
+    }
+  }
+  return readQuickReplies(
+    value && typeof value === "object" && "replies" in value ? value.replies : undefined,
+  )
 }
 
 export function canOfferQuickReplies(state: AstralBeamChatState): boolean {
@@ -92,19 +113,20 @@ export function collectQuickReplies(messages: readonly UIMessage[]): ChatQuickRe
     savedLatest.turnMessageId !== input.id
   )
     return
+  let messageId: string | undefined
+  let replies: readonly QuickReply[] = []
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!
     if (message.id === input.id) break
     const saved = message.metadata?.astralbeam as SavedMessageMetadata | undefined
     if (message.role !== "assistant" || saved?.turnMessageId !== input.id) continue
-    const part = message.parts.findLast((part) => isQuickReplyToolPart(part))
-    if (!part) continue
-    if (part.resultOutcome !== "succeeded") return
-    const output: unknown = part.output
-    const replies = readQuickReplies(
-      output && typeof output === "object" && "replies" in output ? output.replies : undefined,
-    )
-    return replies.length ? { messageId: latest.id, replies } : undefined
+    for (let i = message.parts.length - 1; i >= 0; i--) {
+      const part = message.parts[i]!
+      if (isQuickReplyToolPart(part)) {
+        if (!replies.length) replies = completedReplies(part)
+      } else if (!messageId && hasTranscriptContent(part)) messageId = message.id
+      if (messageId && replies.length) return { messageId, replies }
+    }
   }
   return undefined
 }

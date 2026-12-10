@@ -1,4 +1,4 @@
-import { memo, type ReactNode, useEffect, useRef } from "react"
+import { Fragment, memo, type ReactNode, useEffect, useRef } from "react"
 import { normalizeToUIMessage, type UIMessage } from "@tanstack/ai-client"
 import { WarningCircleIcon } from "@phosphor-icons/react"
 import { Button } from "@/widget/components/ui/button"
@@ -17,6 +17,7 @@ import { Spinner } from "@/widget/components/ui/spinner"
 import { DEFAULT_EMPTY_DESCRIPTION, DEFAULT_EMPTY_HEADLINE } from "../../lib/constants.ts"
 import type { WidgetDefinition } from "../../lib/types.ts"
 import type { SavedMessageMetadata } from "../../core/threads.ts"
+import { hasTranscriptContent } from "../../core/messages.ts"
 import type { ChatSubmission } from "../../core/session.ts"
 import type { QuestionnaireAnswer } from "../lib/types.ts"
 import { AssistantPart } from "./assistant-part.tsx"
@@ -25,6 +26,7 @@ import { UserMessageBody } from "./user-message-body.tsx"
 
 interface ChatTranscriptProps {
   suggestedReplies?: ReactNode
+  replyMessageId?: string | undefined
   readOnly?: boolean | undefined
   messages: readonly UIMessage[]
   submission?: ChatSubmission | undefined
@@ -66,9 +68,7 @@ const hasVisibleContent = (message: UIMessage) => {
     message.role !== "assistant" ||
     saved?.state === "interrupted" ||
     saved?.state === "draft" ||
-    message.parts.some(
-      (part) => (part.type !== "text" && part.type !== "thinking") || part.content.length > 0,
-    )
+    message.parts.some(hasTranscriptContent)
   )
 }
 
@@ -176,6 +176,7 @@ const TranscriptMessage = memo(function TranscriptMessage({
 
 export function ChatTranscript({
   suggestedReplies,
+  replyMessageId,
   readOnly = false,
   messages,
   submission,
@@ -306,23 +307,24 @@ export function ChatTranscript({
         <MessageScrollerViewport preserveScrollOnPrepend ref={viewport}>
           <MessageScrollerContent aria-busy={isBusy} className="gap-3 px-(--card-spacing) py-2">
             {shown.map((message, index) => (
-              <TranscriptMessage
-                key={message.id}
-                message={message}
-                latestTurn={index >= turnStart}
-                streaming={streaming && message === messages.at(-1)}
-                readOnly={readOnly}
-                currentTenantUserId={currentTenantUserId}
-                widgets={widgets}
-                toolTitles={toolTitles}
-                serverToolTitles={serverToolTitles}
-                activeSlots={activeSlots}
-                interactiveToolIds={interactiveToolIds}
-                onQuestionnaireAnswers={onQuestionnaireAnswers}
-                onRetrySubmission={message === failedMessage ? onRetrySubmission : undefined}
-              />
+              <Fragment key={message.id}>
+                <TranscriptMessage
+                  message={message}
+                  latestTurn={index >= turnStart}
+                  streaming={streaming && message === messages.at(-1)}
+                  readOnly={readOnly}
+                  currentTenantUserId={currentTenantUserId}
+                  widgets={widgets}
+                  toolTitles={toolTitles}
+                  serverToolTitles={serverToolTitles}
+                  activeSlots={activeSlots}
+                  interactiveToolIds={interactiveToolIds}
+                  onQuestionnaireAnswers={onQuestionnaireAnswers}
+                  onRetrySubmission={message === failedMessage ? onRetrySubmission : undefined}
+                />
+                {message.id === replyMessageId && suggestedReplies}
+              </Fragment>
             ))}
-            {suggestedReplies}
             {(awaitingReply || preparingContext) && (
               <MessageScrollerItem messageId="astralbeam-thinking" className={LATEST_TURN}>
                 <Marker role="status">

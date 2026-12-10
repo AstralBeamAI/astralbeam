@@ -19,9 +19,14 @@ test("participant transcripts hide suggestion calls and retain unchanged mixed m
     id: "live",
     metadata: { astralbeamQuickReply: true },
   }
-  const saved = { ...live, id: "saved", executionLocation: "server_api" }
+  const saved = {
+    ...live,
+    id: "saved",
+    executionLocation: "server_api",
+    declaration: { inputSchema: {} },
+  }
   const host = { ...live, id: "host", metadata: {} }
-  const mcp = { ...saved, id: "mcp", declaration: { source: "mcp" } }
+  const mcp = { ...saved, id: "mcp", declaration: { ...saved.declaration, source: "mcp" } }
   const mixed: UIMessage = {
     role: "assistant",
     id: "answer",

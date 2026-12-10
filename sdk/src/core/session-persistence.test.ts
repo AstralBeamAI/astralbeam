@@ -1207,6 +1207,7 @@ test("older history is requested explicitly and rejoins tool results across page
     toolCallId: "call",
     name: "suggest_replies",
     executionLocation: "server_api",
+    declaration: { inputSchema: {} },
   })
   const result = {
     id: "result",
@@ -1228,7 +1229,7 @@ test("older history is requested explicitly and rejoins tool results across page
     id: "answer",
     state: "complete",
     turn_message_id: user.id,
-    parts: [],
+    parts: [{ id: "answer-text", type: "text", content: "There is one result." }],
   }
   stubSessionFetch((input: string | URL) => {
     const url = new URL(input)

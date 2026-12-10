@@ -284,12 +284,18 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
         messageResource,
       )
       expect(saved[0]?.turnState).toBe("completed")
+      const call = saved.flatMap((row) => row.parts).find((part) => part.type === "tool-call")
+      expect(call).toMatchObject({
+        executionLocation: "server_api",
+        declaration: { inputSchema: { type: "object" } },
+        arguments: JSON.stringify(output),
+      })
       expect(saved.at(-1)).toMatchObject({
         turnMessageId: admitted.inputMessage.id,
         parts: [{ content: "Here is the result." }],
       })
       expect(saved.find((row) => row.role === "tool")?.parts[0]).toMatchObject(
-        outcome === "succeeded" ? { outcome, output } : { outcome },
+        outcome === "succeeded" ? { outcome, output: true } : { outcome },
       )
     },
   )
