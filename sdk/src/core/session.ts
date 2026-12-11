@@ -16,11 +16,11 @@ import {
 import {
   createChatThread,
   deleteChatThread,
-  getThreadAttachment,
   type GetThreadAttachmentParams,
   getChatConfig,
   uploadChatFile,
   type UploadedChatFile,
+  type ChatConfigurationCapabilities,
   type ChatHistoryPageEncodedMessagesItem,
   getResolveChatToolResultUrl,
   getRunChatUrl,
@@ -88,6 +88,7 @@ import {
   chatPlacementKey,
   threadFromRecord,
   newUuid,
+  loadThreadFile,
   loadThreadMessages,
   projectThreadMessages,
   savedToolCallId,
@@ -214,7 +215,7 @@ export interface AstralBeamChatState {
   error: Error | undefined
   auth: ChatAuthenticationState
   /** What the resolved agent grants; the UI should render only that. */
-  capabilities: { attachments: boolean }
+  capabilities: ChatConfigurationCapabilities
   /** The tool set currently declared to the agent, in declaration order. */
   serverToolTitles?: Readonly<Record<string, string>>
   unavailableMcpConnections?: readonly string[]
@@ -569,14 +570,12 @@ export function createAstralBeamChat(
   }
   let toolResults = new Map<string, ToolResult>()
   const threadToolResults = new Map<string, typeof toolResults>()
-  const toolResultKey = (id: string) => {
-    const messageId = liveToolMessageIds.get(id)
-    return messageId ? `live:${messageId}:${id}` : id
-  }
+  const toolResultKey = (id: string, messageId = liveToolMessageIds.get(id)) =>
+    messageId ? `live:${messageId}:${id}` : id
   const retainToolResults = (history: Awaited<ReturnType<typeof loadThreadMessages>>) => {
     const retained: typeof toolResults = new Map()
     for (const pending of history.pending_interactions) {
-      const nativeKey = `live:${pending.source_message_id}:${pending.tool_call_id}`
+      const nativeKey = toolResultKey(pending.tool_call_id, pending.source_message_id)
       const savedKey = savedToolCallId(
         pending.source_message_id,
         pending.source_part_id,
@@ -807,6 +806,7 @@ export function createAstralBeamChat(
       renderWidget,
       debug,
       (name, declaration, toolCallId) => {
+        const parameters = declaration.parameters
         const execution = toolExecutionGeneration
         const executingClient = client
         const executingIdentity = identity
@@ -824,7 +824,7 @@ export function createAstralBeamChat(
             !toolCallId ||
             !liveToolCalls.has(toolCallId) ||
             !current ||
-            current.parameters !== declaration.parameters
+            current.parameters !== parameters
           )
             throw new DOMException("Host tool authority changed", "AbortError")
           return current
@@ -1915,6 +1915,8 @@ export function createAstralBeamChat(
       const owner = operation
       if (stopped?.phase === "submitting") endUnaccepted(stopped)
       client.stop()
+      liveToolCalls.clear()
+      update({ activeToolCallIds: [], sandboxStatus: undefined })
       if (owner) finishOperation(owner)
       if (stopped?.phase === "refused") stopped.onRefused?.()
     },
@@ -1970,15 +1972,8 @@ export function createAstralBeamChat(
     getThreadAttachment: async (params, options) => {
       if (!params.threadId && !options?.preview)
         throw new Error("A conversation ID is required to download files.")
-      return (
-        await getThreadAttachment(
-          { ...params, delivery: "direct" },
-          {
-            ...(await requestOptions(!!params.threadId || !options?.preview)),
-            headers: options?.preview ? { "X-File-Preview": "true" } : {},
-          },
-        )
-      ).blob()
+      const auth = await requestOptions(!!params.threadId || !options?.preview)
+      return loadThreadFile({ ...params, delivery: "direct" }, auth, options?.preview)
     },
     getMcpCatalog: async () => personalMcpGetCatalog(await requestOptions(false)),
     manageMcpConnection: async (operation) => {

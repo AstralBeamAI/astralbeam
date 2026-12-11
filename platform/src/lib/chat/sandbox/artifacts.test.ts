@@ -17,12 +17,17 @@ describe("detectSandboxArtifactMimeType", () => {
     const svg = new TextEncoder().encode('<svg onload="alert(1)"></svg>')
     assert.strictEqual(detectSandboxArtifactMimeType(svg), "text/plain")
     assert.isFalse(isInlineArtifactMimeType("text/plain"))
+    assert.strictEqual(
+      detectSandboxArtifactMimeType(new TextEncoder().encode("a".repeat(4095) + "€")),
+      "text/plain",
+    )
   })
 
   it("treats NUL-bearing and invalid UTF-8 content as an opaque download", () => {
     const sniff = (bytes: number[]) => detectSandboxArtifactMimeType(new Uint8Array(bytes))
     assert.strictEqual(sniff([0x00, 0x01, 0x02]), "application/octet-stream")
     assert.strictEqual(sniff([0xc3, 0x28]), "application/octet-stream")
+    assert.strictEqual(sniff([...new Uint8Array(4096).fill(65), 0xff]), "application/octet-stream")
   })
 })
 

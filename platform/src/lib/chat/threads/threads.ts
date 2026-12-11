@@ -782,6 +782,52 @@ function authorizeChatToolResponse(input: {
   return denied ? Effect.fail(new ChatThreadForbidden()) : Effect.succeed(abandon)
 }
 
+const readToolResponseGrant = Effect.fnUntraced(function* (db: Executor, input: ToolResponseInput) {
+  const thread = yield* readThread(db, input)
+  yield* requireRole(thread)
+  const source = yield* readMessage(db, input, input.messageId)
+  const part = source.payload.parts.find(
+    (entry) => entry.id === input.partId && entry.type === "tool-call",
+  )
+  const target = part && toolTargets(part).find((entry) => entry.id === input.targetId)
+  const [response] = yield* db
+    .select()
+    .from(chatToolResponse)
+    .where(
+      and(
+        chatResponseWhere(input.scope, input.id),
+        eq(chatToolResponse.id, input.targetId),
+        eq(chatToolResponse.toolPartId, input.partId),
+      ),
+    )
+  if (
+    source.role !== "assistant" ||
+    source.state !== "complete" ||
+    !part ||
+    typeof part.toolCallId !== "string" ||
+    !target ||
+    !response
+  )
+    return yield* new ChatThreadInvalid()
+  yield* authorizeChatToolResponse({
+    scope: input.scope,
+    role: thread.role,
+    part,
+    target,
+    server: false,
+    clientId: input.clientId,
+    outcome: input.outcome,
+  })
+  if (
+    !response.resultMessageId &&
+    !(yield* historyIds(db, input.scope, input.id, thread.currentLeafMessageId)).some(
+      (entry) => entry.id === source.id,
+    )
+  )
+    return yield* new ChatThreadConflict()
+  return { ...part, toolCallId: part.toolCallId }
+})
+
 const appendResults = Effect.fnUntraced(function* (
   db: Executor,
   input: ThreadInput,
@@ -1232,54 +1278,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         (
           input: ToolResponseInput,
         ): Effect.Effect<Schema.JsonObject & { toolCallId: string }, ChatThreadError> =>
-          readSnapshot((tx) =>
-            Effect.gen(function* () {
-              const row = yield* readThread(tx, input)
-              yield* requireRole(row)
-              const source = yield* readMessage(tx, input, input.messageId)
-              const { partId, targetId, clientId, outcome } = input
-              const part = source.payload.parts.find(
-                (entry) => entry.type === "tool-call" && entry.id === partId,
-              )
-              const target = part && toolTargets(part).find((entry) => entry.id === targetId)
-              const [response] = yield* tx
-                .select()
-                .from(chatToolResponse)
-                .where(
-                  and(
-                    chatResponseWhere(input.scope, input.id),
-                    eq(chatToolResponse.id, targetId),
-                    eq(chatToolResponse.toolPartId, partId),
-                  ),
-                )
-              if (
-                source.role !== "assistant" ||
-                source.state !== "complete" ||
-                !part ||
-                typeof part.toolCallId !== "string" ||
-                !target ||
-                !response
-              )
-                return yield* new ChatThreadInvalid()
-              yield* authorizeChatToolResponse({
-                scope: input.scope,
-                role: row.role,
-                part,
-                target,
-                server: false,
-                clientId,
-                outcome,
-              })
-              if (
-                !response.resultMessageId &&
-                !(yield* historyIds(tx, input.scope, input.id, row.currentLeafMessageId)).some(
-                  (entry) => entry.id === source.id,
-                )
-              )
-                return yield* new ChatThreadConflict()
-              return { ...part, toolCallId: part.toolCallId }
-            }),
-          ),
+          readSnapshot((tx) => readToolResponseGrant(tx, input)),
       )
 
       const rename = Effect.fn("ChatThreads.rename")(
@@ -1646,6 +1645,30 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         ({ claim }: { claim: ChatWriterClaim }) => withChatClaim(claim, () => Effect.void),
       )
 
+      const uploadArtifact = (scope: ChatThreadScope, bytes: Uint8Array) => {
+        const mimeType = detectSandboxArtifactMimeType(bytes)
+        return storedFiles
+          .upload({ organizationId: scope.organizationId, bytes, contentType: mimeType })
+          .pipe(
+            Effect.map(({ id }) => ({ fileId: id, mimeType, size: bytes.length })),
+            Effect.mapError(() => new ChatFileUnavailable()),
+          )
+      }
+      const attachArtifact = (
+        tx: Executor,
+        scope: ChatThreadScope,
+        threadId: string,
+        messageId: string,
+        fileObjectId: string,
+      ) =>
+        tx.insert(chatFile).values({
+          ...rowScope(scope),
+          uploaderTenantUserId: scope.tenantUserId,
+          threadId,
+          messageId,
+          fileObjectId,
+        })
+
       // Publication belongs to the assistant message that requested it, even after sandbox shutdown.
       const publishArtifact = Effect.fn("ChatThreads.publishArtifact")(function* ({
         claim,
@@ -1655,23 +1678,11 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         bytes: Uint8Array
       }) {
         if (bytes.length > CHAT_SANDBOX_MAX_ARTIFACT_BYTES) return yield* new ChatThreadInvalid()
-        const file = yield* storedFiles
-          .upload({
-            organizationId: claim.scope.organizationId,
-            bytes,
-            contentType: detectSandboxArtifactMimeType(bytes),
-          })
-          .pipe(Effect.mapError(() => new ChatFileUnavailable()))
+        const file = yield* uploadArtifact(claim.scope, bytes)
         yield* withChatClaim(claim, (tx) =>
-          tx.insert(chatFile).values({
-            ...rowScope(claim.scope),
-            uploaderTenantUserId: claim.scope.tenantUserId,
-            fileObjectId: file.id,
-            threadId: claim.threadId,
-            messageId: claim.assistantMessageId,
-          }),
+          attachArtifact(tx, claim.scope, claim.threadId, claim.assistantMessageId, file.fileId),
         )
-        return file.id
+        return file
       })
 
       const nextDraft = Effect.fn("ChatThreads.nextDraft")(

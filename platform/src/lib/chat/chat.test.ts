@@ -94,7 +94,6 @@ import { Chat } from "./chat.ts"
 import { McpTools } from "../mcp/tools.server"
 import { ChatThreads, type MessageRecord } from "./threads/threads"
 import { CHAT_MODEL_UNAVAILABLE_MESSAGE, CHAT_SANDBOX_SYSTEM_PROMPT } from "./constants.ts"
-import { ChatSandboxConfigurationUnreadable } from "./sandbox/errors.ts"
 import { ChatSandboxes } from "./sandbox/sandbox.ts"
 import type { ChatPrincipal } from "./types.ts"
 import type { ChatCompactionArtifact } from "./compaction-middleware"
@@ -167,8 +166,7 @@ function chatTestLayer(options: {
       options.agent ? Effect.succeed(options.agent) : Effect.fail(new AgentNotFound()),
   } as unknown as Agents["Service"]
   const sandboxes = {
-    session:
-      options.sandboxSession ?? (() => Effect.fail(new ChatSandboxConfigurationUnreadable())),
+    session: options.sandboxSession ?? (() => Effect.succeed(null)),
   }
   return Chat.layerNoDeps.pipe(
     Layer.provide([

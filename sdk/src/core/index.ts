@@ -51,6 +51,7 @@ export type {
   ParametersSchema,
   StandardSchemaV1,
   ToolDefinition,
+  ToolExecutionContext,
 } from "../lib/types.ts"
 export type { WebSource, WebCitation, WebEvidence, WebPartMetadata } from "./web.ts"
 

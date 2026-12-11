@@ -108,15 +108,22 @@ function sessionFor(
   sandboxes: ChatSandboxes["Service"],
   input: Partial<Parameters<ChatSandboxes["Service"]["session"]>[0]> = {},
 ) {
-  return sandboxes.session({
-    sandboxProviderId: "01990a5d-ac96-774b-b942-6b13c85384cc",
-    agentId: "01990a5d-ac96-774b-b942-6b13c85384cb",
-    principal,
-    threadId: "thread",
-    runId: "run",
-    uploads: [],
-    ...input,
-  })
+  return sandboxes
+    .session({
+      sandboxProviderId: "01990a5d-ac96-774b-b942-6b13c85384cc",
+      agentId: "01990a5d-ac96-774b-b942-6b13c85384cb",
+      principal,
+      threadId: "thread",
+      runId: "run",
+      uploads: [],
+      ...input,
+    })
+    .pipe(
+      Effect.map((session) => {
+        assert.isOk(session)
+        return session
+      }),
+    )
 }
 
 const noStatus = () => Effect.void

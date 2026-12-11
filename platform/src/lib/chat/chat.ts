@@ -40,6 +40,7 @@ import {
   type ChatCompactionState,
 } from "./compaction-middleware"
 import { chatModelOutputOptions, createChatAdapter } from "./adapter"
+import type { ChatCapabilitiesSchema } from "./schemas"
 import { chatWebTools } from "./web"
 import { createChatAttachmentTools } from "./attachments/tools"
 import { chatQuickRepliesTool, turnAttemptedQuickReplies } from "./quick-replies"
@@ -189,7 +190,7 @@ export class Chat extends Context.Service<
     readonly capabilities: (input: {
       readonly principal: ChatPrincipal
       readonly agentId?: string | undefined
-    }) => Effect.Effect<{ readonly attachments: boolean }, ChatAgentNotFound>
+    }) => Effect.Effect<typeof ChatCapabilitiesSchema.Type, ChatAgentNotFound>
   }
 >()("astralbeam/chat/Chat") {
   static readonly layerNoDeps = Layer.effect(
@@ -303,16 +304,14 @@ export class Chat extends Context.Service<
             // Resolving the sandbox provisions nothing. An unreadable configuration drops its tools and
             // prompts together, so the agent never offers a capability it does not have.
             const session = agent.sandboxProviderId
-              ? yield* sandboxes
-                  .session({
-                    sandboxProviderId: agent.sandboxProviderId,
-                    agentId: agent.id,
-                    principal,
-                    threadId: params.threadId,
-                    runId: params.runId,
-                    uploads: files,
-                  })
-                  .pipe(Effect.catchTag("ChatSandboxConfigurationUnreadable", () => Effect.void))
+              ? yield* sandboxes.session({
+                  sandboxProviderId: agent.sandboxProviderId,
+                  agentId: agent.id,
+                  principal,
+                  threadId: params.threadId,
+                  runId: params.runId,
+                  uploads: files,
+                })
               : undefined
             const systemPrompts = [
               CHAT_SYSTEM_PROMPT,
