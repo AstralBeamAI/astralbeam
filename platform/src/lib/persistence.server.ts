@@ -241,21 +241,11 @@ export function defineTable<
       const target = writeTarget(key, scope)
       return Effect.gen(function* () {
         const patch = yield* values
-        const fields = Object.keys(patch)
-        if (!version && fields.length === 0) return yield* invalid("patch")
+        if (!version && Object.keys(patch).length === 0) return yield* invalid("patch")
         const { nextVersion, where } = yield* target
+        const changes = nextVersion === undefined ? patch : { ...patch, lockVersion: nextVersion }
         return yield* withTransaction((db) =>
           Effect.gen(function* () {
-            // Exclude replaced columns so a corrupt credential can be repaired without decoding it.
-            const [current] = yield* db
-              .select(Struct.omit(tableColumns, fields))
-              .from(native)
-              .where(where)
-              .for("update")
-            if (!current) return yield* new NotFound()
-            const changes =
-              nextVersion === undefined ? patch : { ...patch, lockVersion: nextVersion }
-            yield* validate(rowSchema().schema, { ...current, ...changes }, "candidate")
             const [row] = yield* db.update(native).set(changes).where(where).returning()
             if (!row) return yield* new NotFound()
             return yield* validate<Row<T>>(rowSchema().schema, row, "persisted")

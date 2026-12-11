@@ -52,11 +52,31 @@ describe.skipIf(!columnIntegration.url)("schema-backed JSONB columns", () => {
     const metadata = { nested: { list: [1, true, null] }, label: "retained" }
     const updatedAt = new Date(0)
     const key = { organizationId, id: row.id, unrelated: () => undefined }
+    for (const [command, phase] of [
+      [tenant.update(key, {}), "patch"],
+      [tenant.update({ ...key, lockVersion: 0 } as never, { name: "Wrong version" }), "key"],
+    ] as const) {
+      expect(await runtime.runPromise(command.pipe(Effect.flip))).toMatchObject({
+        _tag: "ValidationError",
+        phase,
+      })
+    }
     const write = tenant.update(key, { metadata, updatedAt })
     key.id = TenantIdSchema.make("019a0000-0000-7000-8000-000000000099")
     metadata.nested.list[0] = 2
     updatedAt.setUTCFullYear(2030)
-    await runtime.runPromise(write)
+    const statements: string[] = []
+    await runtime.runPromise(
+      write.pipe(
+        Effect.provideService(Statement.CurrentTransformer, (statement) => {
+          statements.push(statement.compile()[0])
+          return Effect.succeed(statement)
+        }),
+      ),
+    )
+    expect(statements.filter((query) => /\b(?:select|update)\b/i.test(query))).toEqual([
+      expect.stringMatching(/^update .+ returning /is),
+    ])
     const expected = { ...metadata, nested: { list: [1, true, null] } }
     expect((await db.select().from(tenant).where(eq(tenant.id, row.id)))[0]).toMatchObject({
       metadata: expected,
@@ -216,19 +236,28 @@ describe.skipIf(!columnIntegration.url)("internal persistence", () => {
         expect(competing.find((result) => result._tag === "Failure")?.failure).toMatchObject({
           _tag: "NotFound",
         })
+        const other = { ...key, scope: "other" }
+        const denied = yield* persistenceTable
+          .update(other, {}, eq(persistenceTable.score, 1))
+          .pipe(Effect.flip)
+        expect(denied._tag).toBe("NotFound")
         expect(yield* stored("other")).toMatchObject([{ name: "Original", lockVersion: 0 }])
+        expect(yield* persistenceTable.update(other, {})).toMatchObject({
+          name: "Original",
+          lockVersion: 1,
+        })
       }),
     ))
 
   test.each([
-    ["candidate", { score: 1 }],
-    ["persisted", { name: "Rejected" }],
-  ] as const)("rolls back recovered %s validation failures", (scope, patch) =>
+    ["existing", { score: 1 }],
+    ["trigger", { name: "Rejected" }],
+  ] as const)("rolls back an invalid %s value before recovery", (scope, patch) =>
     runtime.runPromise(
       Effect.gen(function* () {
         const key = { scope, id: 1 }
         yield* persistenceTable.insert(key)
-        if (scope === "candidate")
+        if (scope === "existing")
           yield* db.execute(
             sql`update ${persistenceTable} set name = '' where scope = ${key.scope} and id = ${key.id}`,
           )
@@ -242,9 +271,9 @@ describe.skipIf(!columnIntegration.url)("internal persistence", () => {
             ),
           ),
         )
-        expect(failure).toMatchObject({ _tag: "ValidationError", phase: scope })
+        expect(failure).toMatchObject({ _tag: "ValidationError", phase: "persisted" })
         expect(yield* stored(scope)).toMatchObject([
-          { name: scope === "candidate" ? "" : "Original", score: 0, lockVersion: 0 },
+          { name: scope === "existing" ? "" : "Original", score: 0, lockVersion: 0 },
         ])
         expect(yield* stored(`${scope}-audit`)).toMatchObject([{ name: "Recovered" }])
       }),

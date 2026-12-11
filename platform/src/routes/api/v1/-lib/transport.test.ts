@@ -181,7 +181,6 @@ function restTestDatabase(): EffectDatabase {
       restTestState.limits.push(limit)
       return result()
     },
-    for: result,
     values(value: unknown) {
       restTestState.writes.push(value)
       return this
@@ -1319,12 +1318,7 @@ describe("REST API through the Effect Fetch handler", () => {
   })
 
   test("HTTP responses preserve wire records, exact filters and scoped partial writes", async () => {
-    restTestState.rows.push(
-      [restStoredTenantRow],
-      [restTenantRow],
-      [restStoredTenantRow],
-      [restStoredTenantRow],
-    )
+    restTestState.rows.push([restStoredTenantRow], [restTenantRow], [restStoredTenantRow])
     const created = await restRequest("/tenants", {
       method: "POST",
       json: { external_id: restTenantRow.externalId },
@@ -1662,11 +1656,7 @@ describe("REST API through the Effect Fetch handler", () => {
         headers: { Authorization: `Bearer ${restTenantJwt}` },
         json: { admin: true },
       })
-    restTestState.rows.push(
-      [{ id: restTenantId }],
-      [restStoredUserRow],
-      [{ ...restStoredUserRow, admin: true }],
-    )
+    restTestState.rows.push([{ id: restTenantId }], [{ ...restStoredUserRow, admin: true }])
     expect(await patchAsTenant(restTenantId.toUpperCase())).toMatchObject({
       id: restUserId,
       admin: true,
