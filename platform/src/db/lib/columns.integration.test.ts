@@ -54,6 +54,7 @@ describe.skipIf(!columnIntegration.url)("schema-backed JSONB columns", () => {
     const key = { organizationId, id: row.id, unrelated: () => undefined }
     for (const [command, phase] of [
       [tenant.update(key, {}), "patch"],
+      [tenant.update(key, { metadata: new Date() as never }), "patch"],
       [tenant.update({ ...key, lockVersion: 0 } as never, { name: "Wrong version" }), "key"],
     ] as const) {
       expect(await runtime.runPromise(command.pipe(Effect.flip))).toMatchObject({

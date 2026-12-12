@@ -16,6 +16,7 @@ import { defineTable, primaryKey } from "@/lib/persistence.server"
 import {
   deferrableForeignKey,
   jsonb,
+  JsonObjectSchema,
   lockVersion,
   timestamps,
   uuidV7,
@@ -430,7 +431,7 @@ export const chatCompaction = defineTable(
     coveredThroughMessageId: uuidV7({ generated: false }).notNull(),
     compatibilityKey: text().notNull(),
     payload: jsonb({ schema: ChatCompactionPayloadSchema }).notNull(),
-    usage: jsonb({ schema: Schema.JsonObject }).notNull(),
+    usage: jsonb({ schema: JsonObjectSchema }).notNull(),
     ...timestamps(),
   },
   (table) => [

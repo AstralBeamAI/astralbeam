@@ -24,6 +24,7 @@ import {
   deferrableForeignKey,
   encryptedJson,
   jsonb,
+  JsonObjectSchema,
   lockVersion,
   timestamps,
   timestampWithTimeZone,
@@ -333,7 +334,7 @@ export const tenant = defineTable(
     id: uuidV7().$type<TenantId>(),
     externalId: text().notNull(),
     name: text(),
-    metadata: jsonb({ schema: Schema.JsonObject }).default({}).notNull(),
+    metadata: jsonb({ schema: JsonObjectSchema }).default({}).notNull(),
     ...timestamps(),
   },
   (table) => [
@@ -358,7 +359,7 @@ export const tenantUser = defineTable(
     externalId: text().notNull(),
     name: text(),
     admin: boolean().default(false).notNull(),
-    metadata: jsonb({ schema: Schema.JsonObject }).default({}).notNull(),
+    metadata: jsonb({ schema: JsonObjectSchema }).default({}).notNull(),
     ...timestamps(),
   },
   (table) => [

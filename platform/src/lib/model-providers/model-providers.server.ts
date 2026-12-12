@@ -253,7 +253,9 @@ export class ModelProviders extends Context.Service<ModelProviders>()(
         )
       }, Effect.orDie)
 
-      const save = Effect.fn("ModelProviders.save")(function* (input: SaveModelProviderInput) {
+      const save = Effect.fn("ModelProviders.save")(function* (request: SaveModelProviderInput) {
+        const input = { ...request }
+        const decoded = Schema.decodeResult(ModelProviderFieldsSchema)(input)
         const existing =
           input.id === null
             ? null
@@ -277,11 +279,12 @@ export class ModelProviders extends Context.Service<ModelProviders>()(
         const apiKey = input.apiKey ?? (keyKept ? readModelProviderKey(existing) : null)
         if (!apiKey)
           return yield* keyKept ? new ModelProviderUnreadable() : new ModelProviderKeyMissing()
-        if (!Schema.is(ModelProviderFieldsSchema)(input))
+        if (Result.isFailure(decoded))
           return yield* Effect.die(new Error("Invalid model provider settings"))
+        const { models } = decoded.success
         const inheritedModelIds =
           existing?.providerType === input.providerType
-            ? input.models
+            ? models
                 .filter((model) => model.configuration?.pricingSource.kind !== "manual")
                 .map((model) => model.modelId)
             : []
@@ -298,7 +301,7 @@ export class ModelProviders extends Context.Service<ModelProviders>()(
               .pipe(Effect.orDie)
           : []
         const catalog = yield* readPricing
-        const configuredModels = input.models.map((model) => ({
+        const configuredModels = models.map((model) => ({
           ...model,
           configuration: effectiveModelConfiguration({
             catalog,

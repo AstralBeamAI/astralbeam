@@ -15,7 +15,7 @@ import {
   type SetHasDefault,
   type SetNotNull,
 } from "drizzle-orm/pg-core"
-import { Result, Schema } from "effect"
+import { Predicate, Result, Schema } from "effect"
 import { LockVersionSchema, UuidV7Schema } from "@/lib/schemas"
 
 import {
@@ -134,6 +134,11 @@ export function encryptedJson<Value>(options: EncryptedJsonOptions<Value>) {
     options.schema,
   )
 }
+
+// Schema.JsonObject decodes a Date or Map as an empty record. Check JSON compatibility first.
+export const JsonObjectSchema = Schema.Json.pipe(
+  Schema.refine((value): value is Schema.JsonObject => Predicate.isObject(value)),
+)
 
 class DatabaseJsonError extends Schema.TaggedError<
   DatabaseJsonError,

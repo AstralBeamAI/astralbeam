@@ -112,7 +112,7 @@ export class UsageLimits extends Context.Service<UsageLimits>()(
           const fields = { ...input.fields }
           const id = yield* ownUsageLimitId(organizationId, usageLimitId)
           const target = { organizationId, id, lockVersion }
-          if (!("scope" in fields)) {
+          if (Object.keys(fields).length === 1 && "enabled" in fields) {
             yield* usageLimit.update(target, { enabled: fields.enabled })
             return
           }
@@ -128,27 +128,19 @@ export class UsageLimits extends Context.Service<UsageLimits>()(
           )
           yield* db.transaction((transaction) =>
             Effect.gen(function* () {
-              // Lock the limit before touching counters, as recording does, so a first write that
-              // already read the old definition commits before this decides what to discard.
-              const [current] = yield* transaction
-                .select()
-                .from(usageLimit)
-                .where(matches)
-                .for("update")
-              if (!current) return yield* new UsageLimitChanged()
-              usageLimit.schema.make({ ...current, ...changes })
+              // UPDATE waits for recordings holding FOR SHARE. A separate DELETE then sees their counters.
               const [saved] = yield* transaction
                 .update(usageLimit)
                 .set(changes)
                 .where(matches)
-                .returning()
+                .returning({
+                  row: usageLimit,
+                  reset: sql<boolean>`(old.scope, old.window_type, old.window_count, old.window_unit, old.time_zone)
+                    is distinct from (new.scope, new.window_type, new.window_count, new.window_unit, new.time_zone)`,
+                })
               if (!saved) return yield* new UsageLimitChanged()
-              usageLimit.schema.make(saved)
-              if (
-                (["scope", "windowType", "windowCount", "windowUnit", "timeZone"] as const).some(
-                  (field) => current[field] !== saved[field],
-                )
-              )
+              usageLimit.schema.make(saved.row)
+              if (saved.reset)
                 yield* transaction
                   .delete(usageLimitCounter)
                   .where(

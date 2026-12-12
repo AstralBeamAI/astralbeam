@@ -419,7 +419,6 @@ const lockManagedThread = Effect.fnUntraced(function* (
   return thread
 })
 
-const decodeThread = Schema.decodeUnknownEffect(chatThread.schema)
 const updateManagedThread = Effect.fnUntraced(function* (
   tx: Executor,
   input: ThreadInput & { lockVersion: number },
@@ -428,13 +427,14 @@ const updateManagedThread = Effect.fnUntraced(function* (
   const { role, writerActive, ...thread } = yield* lockManagedThread(tx, input)
   const lock = optimisticLock(chatThread.lockVersion, thread.lockVersion)
   const changes = { ...patch, lockVersion: lock.nextVersion }
-  yield* decodeThread({ ...thread, ...changes }).pipe(Effect.orDie)
+  chatThread.schema.make({ ...thread, ...changes })
   const [saved] = yield* tx
     .update(chatThread)
     .set(changes)
     .where(and(scopeWhere(input.scope, input.id), lock.where))
     .returning()
-  return { ...(yield* decodeThread(saved).pipe(Effect.orDie)), role, writerActive }
+  if (!saved) return yield* new ChatThreadConflict()
+  return { ...chatThread.schema.make(saved), role, writerActive }
 })
 
 function requireRole(row: ThreadRecord, manager = false) {

@@ -355,19 +355,18 @@ describe.skipIf(!modelProviderIntegration.url)("model provider persistence", () 
       .insert(organization)
       .values({ domain: "example.com", name: "Foreign", slug: "foreign" })
       .returning()
+    const fields = {
+      organizationId,
+      name: "Foreign agent",
+      systemPrompt: "Help",
+      attachmentsEnabled: true,
+      webAccessEnabled: false,
+      sandboxProviderId: null,
+      modelIds: [modelId],
+    }
     const refusal = await runAppEffect(
       Effect.flatMap(Agents, (service) =>
-        service.create({
-          organizationId: foreign!.id,
-          fields: {
-            name: "Foreign agent",
-            systemPrompt: "Help",
-            attachmentsEnabled: true,
-            webAccessEnabled: false,
-            sandboxProviderId: null,
-            modelIds: [modelId],
-          },
-        }),
+        service.create({ organizationId: foreign!.id, fields }),
       ).pipe(Effect.flip),
     )
     expect(refusal._tag).toBe("AgentModelInvalid")

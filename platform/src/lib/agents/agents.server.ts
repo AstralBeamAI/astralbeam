@@ -15,7 +15,7 @@ import {
   AgentNotFound,
   AgentSandboxProviderInvalid,
 } from "./errors.ts"
-import { type AgentFields, formatAgentId, parseAgentId } from "./schemas.ts"
+import { type AgentFields, AgentFieldsSchema, formatAgentId, parseAgentId } from "./schemas.ts"
 
 /** An agent as the dashboard sees it, addressed by its public ID. */
 export type Agent = typeof agent.$inferSelect & { readonly modelIds: readonly string[] }
@@ -198,8 +198,8 @@ export class Agents extends Context.Service<Agents>()("astralbeam/agents/Agents"
 
     const create = Effect.fn("Agents.create")(
       function* (input: { readonly organizationId: string; readonly fields: AgentFields }) {
-        const { modelIds, ...fields } = input.fields
-        const created = yield* agent.insert({ organizationId: input.organizationId, ...fields })
+        const { modelIds, ...fields } = AgentFieldsSchema.make(input.fields)
+        const created = yield* agent.insert({ ...fields, organizationId: input.organizationId })
         if (modelIds)
           yield* db.insert(agentModel).values(agentModelValues({ ...created, modelIds }))
         return formatAgentId(created)
@@ -211,11 +211,12 @@ export class Agents extends Context.Service<Agents>()("astralbeam/agents/Agents"
 
     const update = Effect.fn("Agents.update")(
       function* (input: VersionedAgentTarget & { readonly fields: AgentFields }) {
-        const id = yield* ownAgentId(input.organizationId, input.agentId)
-        const { modelIds, ...fields } = input.fields
+        const { organizationId, agentId, lockVersion } = input
+        const id = yield* ownAgentId(organizationId, agentId)
+        const { modelIds, ...fields } = AgentFieldsSchema.make(input.fields)
         yield* db.$client.withTransaction(
           Effect.gen(function* () {
-            const { organizationId } = yield* agent.update({ ...input, id }, fields)
+            yield* agent.update({ organizationId, id, lockVersion }, fields)
             if (modelIds) {
               yield* db
                 .delete(agentModel)

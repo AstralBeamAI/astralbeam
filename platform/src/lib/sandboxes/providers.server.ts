@@ -162,7 +162,18 @@ export class SandboxProviders extends Context.Service<SandboxProviders>()(
       })
 
       /** Tests changed connection settings before storing them, and returns the provider's ID. */
-      const save = Effect.fn("SandboxProviders.save")(function* (input: SaveSandboxProviderInput) {
+      const save = Effect.fn("SandboxProviders.save")(function* (
+        request: SaveSandboxProviderInput,
+      ) {
+        const config = decodeSandboxConfiguration(
+          Struct.pick(request, ["providerType", "options", "credentials"]),
+        )
+        if (
+          Result.isFailure(config) ||
+          !Schema.is(sandboxProvider.schema.fields.name)(request.name)
+        )
+          return yield* Effect.die(new Error("Invalid sandbox provider configuration"))
+        const input = { ...request, ...config.success }
         const existing = input.id ? yield* readRow(input.organizationId, input.id) : null
         if (
           input.id === null
@@ -170,14 +181,6 @@ export class SandboxProviders extends Context.Service<SandboxProviders>()(
             : !existing || input.lockVersion !== existing.row.lockVersion
         )
           return yield* new SandboxProviderChanged()
-        if (
-          Result.isFailure(
-            decodeSandboxConfiguration(
-              Struct.pick(input, ["providerType", "options", "credentials"]),
-            ),
-          )
-        )
-          return yield* Effect.die(new Error("Invalid sandbox provider configuration"))
         // Checked before the connection test, which creates a billable vendor sandbox.
         if (
           yield* db.query.sandboxProvider

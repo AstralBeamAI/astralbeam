@@ -266,7 +266,8 @@ export function defineTable<
         Effect.withSpan(`Table.${name}.delete`),
       ),
   }
-  // Preserve the lazy schema getter on the native table.
-  return Object.defineProperties(table, Object.getOwnPropertyDescriptors(methods)) as T &
-    typeof methods
+  // Column projections enumerate the table and would otherwise evaluate the schema getter.
+  const descriptors = Object.getOwnPropertyDescriptors(methods)
+  for (const descriptor of Object.values(descriptors)) descriptor.enumerable = false
+  return Object.defineProperties(table, descriptors) as T & typeof methods
 }
