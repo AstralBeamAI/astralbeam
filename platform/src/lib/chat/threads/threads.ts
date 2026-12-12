@@ -25,7 +25,7 @@ import { Database, type EffectDatabase } from "@/db/database"
 import { cacheEntry } from "@/db/schema/cache"
 import { databasePage, type DatabasePageOptions } from "@/db/lib/pagination"
 import { mapDatabaseErrors } from "@/db/lib/sqlstate"
-import { deleteWithOptimisticLock, updateWithOptimisticLock } from "@/db/lib/optimistic-locking"
+import { optimisticLock } from "@/db/lib/optimistic-locking"
 import {
   chatThread,
   chatMessage,
@@ -126,13 +126,6 @@ interface ToolResponseInput extends ThreadInput {
 }
 
 type Executor = Pick<EffectDatabase, "select" | "insert" | "update" | "delete" | "execute">
-const threadExecutionActive = sql<boolean>`exists (
-  select 1 from chat_message execution
-  where execution.organization_id = ${chatThread.organizationId}
-    and execution.tenant_id = ${chatThread.tenantId}
-    and execution.thread_id = ${chatThread.id}
-    and execution.turn_state = 'running'
-)`.mapWith(Boolean)
 const threadScopeWhere =
   (table: Record<"organizationId" | "tenantId", AnyPgColumn>, threadId: AnyPgColumn) =>
   (scope: ChatReadScope, id: string) =>
@@ -380,27 +373,68 @@ const saveChatParts = Effect.fnUntraced(function* (
   }
 })
 
-const threadRecordColumns = {
-  ...getColumns(chatThread),
+const threadAccessColumns = {
   role: chatParticipant.role,
-  writerActive: threadExecutionActive,
+  writerActive: sql<boolean>`exists (
+    select 1 from chat_message execution
+    where execution.organization_id = chat_participant.organization_id
+      and execution.tenant_id = chat_participant.tenant_id
+      and execution.thread_id = chat_participant.thread_id
+      and execution.turn_state = 'running'
+  )`.mapWith(Boolean),
 }
+const threadRecordColumns = { ...getColumns(chatThread), ...threadAccessColumns }
 
 const readThread = Effect.fnUntraced(function* (db: Executor, input: ThreadInput, lock = false) {
-  if (lock)
-    yield* db
-      .select({ id: chatThread.id })
-      .from(chatThread)
-      .where(scopeWhere(input.scope, input.id))
-      .for("update")
+  const where = scopeWhere(input.scope, input.id)
+  if (lock) {
+    const grant = and(
+      participantWhere(input.scope, input.id),
+      eq(chatParticipant.tenantUserId, input.scope.tenantUserId),
+    )
+    const [thread] = yield* db.select().from(chatThread).where(where).for("update")
+    if (!thread) return yield* new ChatThreadNotFound()
+    // A lock wait can outlive a participant grant. Read it in a fresh statement after the lock.
+    const [access] = yield* db.select(threadAccessColumns).from(chatParticipant).where(grant)
+    if (!access) return yield* new ChatThreadNotFound()
+    return { ...thread, ...access }
+  }
   const [row] = yield* db
     .select(threadRecordColumns)
     .from(chatThread)
     .innerJoin(chatParticipant, chatParticipantThreadJoin(input.scope.tenantUserId))
-    .where(scopeWhere(input.scope, input.id))
+    .where(where)
     .limit(1)
   if (!row) return yield* new ChatThreadNotFound()
   return row
+})
+
+const lockManagedThread = Effect.fnUntraced(function* (
+  tx: Executor,
+  input: ThreadInput & { lockVersion: number },
+) {
+  const thread = yield* readThread(tx, input, true)
+  yield* requireRole(thread, true)
+  if (thread.lockVersion !== input.lockVersion) return yield* new ChatThreadConflict()
+  return thread
+})
+
+const updateManagedThread = Effect.fnUntraced(function* (
+  tx: Executor,
+  input: ThreadInput & { lockVersion: number },
+  patch: { title?: string },
+) {
+  const { role, writerActive, ...thread } = yield* lockManagedThread(tx, input)
+  const lock = optimisticLock(chatThread.lockVersion, thread.lockVersion)
+  const changes = { ...patch, lockVersion: lock.nextVersion }
+  chatThread.schema.make({ ...thread, ...changes })
+  const [saved] = yield* tx
+    .update(chatThread)
+    .set(changes)
+    .where(and(scopeWhere(input.scope, input.id), lock.where))
+    .returning()
+  if (!saved) return yield* new ChatThreadConflict()
+  return { ...chatThread.schema.make(saved), role, writerActive }
 })
 
 function requireRole(row: ThreadRecord, manager = false) {
@@ -1070,21 +1104,17 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
               )
               .limit(1)
             if (!chosen) return yield* new ChatThreadNotFound()
-            const [created] = yield* tx
-              .insert(chatThread)
-              .values({
-                ...rowScope(input.scope),
-                agentId: chosen.id,
-                title: input.title ?? "",
-              })
-              .returning()
+            const created = yield* chatThread
+              .insert({ ...rowScope(input.scope), agentId: chosen.id, title: input.title ?? "" })
+              .pipe(Effect.provideService(Database, db))
             yield* tx.insert(chatParticipant).values({
               ...rowScope(input.scope),
-              threadId: created!.id,
+              threadId: created.id,
               tenantUserId: input.scope.tenantUserId,
               role: "manager",
             })
-            return yield* readThread(tx, { scope: input.scope, id: created!.id })
+            const thread: ThreadRecord = { ...created, role: "manager", writerActive: false }
+            return thread
           }),
         )
       }, mapDatabaseErrors())
@@ -1283,62 +1313,41 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
       )
 
       const rename = Effect.fn("ChatThreads.rename")(
-        (input: ThreadInput & { lockVersion: number; title: string }) =>
-          db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                const row = yield* readThread(tx, input, true)
-                yield* requireRole(row, true)
-                yield* updateWithOptimisticLock({
-                  executor: tx,
-                  table: chatThread,
-                  id: input.id,
-                  scope: scopeWhere(input.scope, input.id),
-                  expectedLockVersion: input.lockVersion,
-                  set: { title: input.title },
-                }).pipe(Effect.catchTag("OptimisticLockError", () => new ChatThreadConflict()))
-                return yield* readThread(tx, input)
-              }),
-            )
-            .pipe(mapDatabaseErrors()),
+        (request: ThreadInput & { lockVersion: number; title: string }) => {
+          const input = { ...request, scope: { ...request.scope } }
+          return db.transaction((tx) => updateManagedThread(tx, input, { title: input.title }))
+        },
+        mapDatabaseErrors(),
       )
 
-      const remove = Effect.fn("ChatThreads.remove")(
-        (input: ThreadInput & { lockVersion: number }) =>
-          db
-            .transaction((tx) =>
-              Effect.gen(function* () {
-                const row = yield* readThread(tx, input, true)
-                yield* requireRole(row, true)
-                yield* tx
-                  .update(chatThread)
-                  .set({ currentLeafMessageId: null })
-                  .where(scopeWhere(input.scope, input.id))
-                yield* tx
-                  .update(fileObject)
-                  .set({ status: "purging" })
-                  .where(
-                    sql`${fileObject.organizationId} = ${input.scope.organizationId} and ${fileObject.id} in (select file_object_id from chat_file where organization_id = ${input.scope.organizationId} and tenant_id = ${input.scope.tenantId} and thread_id = ${input.id})`,
-                  )
-                yield* deleteWithOptimisticLock({
-                  executor: tx,
-                  table: chatThread,
-                  id: input.id,
-                  scope: scopeWhere(input.scope, input.id),
-                  expectedLockVersion: input.lockVersion,
-                }).pipe(Effect.catchTag("OptimisticLockError", () => new ChatThreadConflict()))
-                yield* tx
-                  .delete(cacheEntry)
-                  .where(
-                    and(
-                      eq(cacheEntry.namespace, "chat"),
-                      like(cacheEntry.key, `${row.organizationId}:${row.tenantId}:${row.id}:%`),
-                    ),
-                  )
-              }),
-            )
-            .pipe(mapDatabaseErrors()),
-      )
+      const remove = Effect.fn("ChatThreads.remove")(function* (
+        request: ThreadInput & { lockVersion: number },
+      ) {
+        const input = { ...request, scope: { ...request.scope } }
+        yield* db.transaction((tx) =>
+          Effect.gen(function* () {
+            const thread = yield* lockManagedThread(tx, input)
+            yield* tx
+              .update(fileObject)
+              .set({ status: "purging" })
+              .where(
+                sql`${fileObject.organizationId} = ${thread.organizationId} and ${fileObject.id} in (select file_object_id from chat_file where organization_id = ${thread.organizationId} and tenant_id = ${thread.tenantId} and thread_id = ${thread.id})`,
+              )
+            yield* tx
+              .delete(cacheEntry)
+              .where(
+                and(
+                  eq(cacheEntry.namespace, "chat"),
+                  like(
+                    cacheEntry.key,
+                    `${thread.organizationId}:${thread.tenantId}:${thread.id}:%`,
+                  ),
+                ),
+              )
+            yield* tx.delete(chatThread).where(scopeWhere(input.scope, input.id))
+          }),
+        )
+      }, mapDatabaseErrors())
 
       const participants = Effect.fn("ChatThreads.participants")(function* (
         input: ThreadInput & DatabasePageOptions,
@@ -1382,24 +1391,16 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
       }, mapDatabaseErrors())
 
       const changeParticipant = Effect.fnUntraced(function* (
-        input: ThreadInput & {
+        request: ThreadInput & {
           lockVersion: number
           tenantUserId: TenantUserId
           role?: ChatParticipantRole | undefined
         },
       ) {
+        const input = { ...request, scope: { ...request.scope } }
         return yield* db.transaction((tx) =>
           Effect.gen(function* () {
-            const row = yield* readThread(tx, input, true)
-            yield* requireRole(row, true)
-            yield* updateWithOptimisticLock({
-              executor: tx,
-              table: chatThread,
-              id: input.id,
-              scope: scopeWhere(input.scope, input.id),
-              expectedLockVersion: input.lockVersion,
-              set: {},
-            }).pipe(Effect.catchTag("OptimisticLockError", () => new ChatThreadConflict()))
+            yield* updateManagedThread(tx, input, {})
             const threadParticipants = participantWhere(input.scope, input.id)
             const targetParticipant = and(
               threadParticipants,

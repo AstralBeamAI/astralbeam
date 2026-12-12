@@ -14,7 +14,7 @@ import { and, eq, like, sql } from "drizzle-orm"
 import { EventType } from "@tanstack/ai"
 import { fakeText } from "@tanstack/ai/testing"
 import { chat } from "@tanstack/ai-effect"
-import { Effect, Layer, ManagedRuntime, Stream } from "effect"
+import { Deferred, Effect, Fiber, Layer, ManagedRuntime, Stream } from "effect"
 import { beforeAll, beforeEach, afterAll, describe, expect, test, vi } from "vitest"
 
 const integration = vi.hoisted(() => {
@@ -319,6 +319,9 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     await expect(
       runtime.runPromise(files.read({ scope: { ...scope, threadId: empty.id }, fileId })),
     ).rejects.toMatchObject({ _tag: "ChatThreadInvalid" })
+    await expect(
+      runtime.runPromise(service.remove({ scope, id: thread.id, lockVersion: 0 })),
+    ).rejects.toMatchObject({ _tag: "ChatThreadConflict" })
     await runtime.runPromise(service.remove({ scope, id: thread.id, lockVersion: 1 }))
     const [retired] = await db.select().from(fileObject).where(eq(fileObject.id, fileId))
     expect(retired!.status).toBe("purging")
@@ -1042,6 +1045,19 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     expect((await runtime.runPromise(service.get({ scope: other, id: thread.id }))).role).toBe(
       "viewer",
     )
+    for (const mutation of [
+      service.rename({ scope: other, id: thread.id, lockVersion: 0, title: "Forbidden" }),
+      service.remove({ scope: other, id: thread.id, lockVersion: 0 }),
+    ]) {
+      await expect(runtime.runPromise(mutation)).rejects.toMatchObject({
+        _tag: "ChatThreadForbidden",
+      })
+    }
+    await expect(
+      runtime.runPromise(
+        service.remove({ scope, id: SecureRandom.uuidV7Unsafe(), lockVersion: 0 }),
+      ),
+    ).rejects.toMatchObject({ _tag: "ChatThreadNotFound" })
     await expect(
       runtime.runPromise(
         service.admit({
@@ -1057,9 +1073,10 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     const thread = await create()
     const admitted = await admit(thread.id)
     const claimed = admitted.claim!
-    await runtime.runPromise(
+    const renamed = await runtime.runPromise(
       service.rename({ scope, id: thread.id, lockVersion: 1, title: "Renamed" }),
     )
+    expect(renamed).toMatchObject({ title: "Renamed", lockVersion: 2, writerActive: true })
     await runtime.runPromise(service.assertActive({ claim: claimed }))
     const answer: ChatMessagePayload = {
       version: 1,
@@ -1077,6 +1094,78 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     await expect(
       runtime.runPromise(service.checkpoint({ claim: claimed, payload, state: "draft" })),
     ).rejects.toMatchObject({ _tag: "ChatThreadConflict" })
+  })
+
+  test("rename rechecks authority after a concurrent demotion", async () => {
+    const thread = await create()
+    await runtime.runPromise(
+      service.setParticipant({
+        scope,
+        id: thread.id,
+        lockVersion: 0,
+        tenantUserId: other.tenantUserId,
+        role: "manager",
+      }),
+    )
+    await runtime.runPromise(
+      Effect.gen(function* () {
+        const native = yield* Database
+        const changed = Deferred.makeUnsafe<void>()
+        const commit = Deferred.makeUnsafe<void>()
+        const demote = service.setParticipant({
+          scope: other,
+          id: thread.id,
+          lockVersion: 1,
+          tenantUserId: scope.tenantUserId,
+          role: "viewer",
+        })
+        const revoking = yield* Effect.forkChild(
+          native.transaction(() =>
+            demote.pipe(
+              Effect.andThen(Deferred.succeed(changed, undefined)),
+              Effect.andThen(Deferred.await(commit)),
+            ),
+          ),
+        )
+        yield* Deferred.await(changed)
+        // The request guesses the new version, so stale-version checking cannot stand in for authorization.
+        const request = { scope: { ...scope }, id: thread.id, lockVersion: 2, title: "Forbidden" }
+        const renaming = yield* Effect.forkChild(service.rename(request).pipe(Effect.result))
+        yield* Effect.promise(() =>
+          expect
+            .poll(
+              async () => {
+                const result = await db.execute<{ waiting: boolean }>(sql`
+              select exists (
+                select from pg_stat_activity
+                where datname = current_database() and wait_event_type = 'Lock'
+                  and query like '%from "chat_thread"%for update'
+              ) as waiting
+            `)
+                return result.rows[0]?.waiting
+              },
+              { timeout: 3000 },
+            )
+            .toBe(true),
+        ).pipe(
+          Effect.tap(() =>
+            Effect.sync(() => {
+              request.scope.tenantUserId = other.tenantUserId
+            }),
+          ),
+          Effect.ensuring(Deferred.succeed(commit, undefined)),
+        )
+        yield* Fiber.join(revoking)
+        expect(yield* Fiber.join(renaming)).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "ChatThreadForbidden" },
+        })
+      }).pipe(Effect.timeout("5 seconds")),
+    )
+    expect(await runtime.runPromise(service.get({ scope: other, id: thread.id }))).toMatchObject({
+      title: thread.title,
+      lockVersion: 2,
+    })
   })
 
   test("orders admission activity by append time rather than transaction start", async () => {

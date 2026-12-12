@@ -25,26 +25,24 @@ export class StoredFiles extends Context.Service<StoredFiles>()("astralbeam/stor
       return bytes
     })
     const upload = Effect.fn("StoredFiles.upload")(function* (input: FileUpload) {
-      const [file] = yield* db
-        .insert(fileObject)
-        .values({
+      const file = yield* fileObject
+        .insert({
           organizationId: input.organizationId,
           objectKey: `files/${input.organizationId}/${crypto.randomUUID()}`,
           contentType: input.contentType,
           byteSize: input.bytes.length,
           sha256: fileSha256(input.bytes),
         })
-        .returning()
-        .pipe(mapDatabaseErrors())
-      yield* storage.put({ ...input, key: file!.objectKey })
-      yield* read({ file: file! })
+        .pipe(Effect.provideService(Database, db), mapDatabaseErrors())
+      yield* storage.put({ ...input, key: file.objectKey })
+      yield* read({ file })
       const [verified] = yield* db
         .update(fileObject)
         .set({ status: "stored" })
         .where(
           and(
-            eq(fileObject.organizationId, input.organizationId),
-            eq(fileObject.id, file!.id),
+            eq(fileObject.organizationId, file.organizationId),
+            eq(fileObject.id, file.id),
             eq(fileObject.status, "pending"),
           ),
         )
