@@ -19,7 +19,7 @@ const structuredData = {
   logo: siteUrl(astralbeamLightLogoUrl),
   description: siteMetadata.description,
   email: siteMetadata.email,
-  sameAs: [siteMetadata.links.github, siteMetadata.links.discord],
+  sameAs: [siteMetadata.links.github],
 }
 
 export const Route = createRootRoute({

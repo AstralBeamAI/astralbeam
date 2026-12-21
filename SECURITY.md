@@ -4,7 +4,7 @@
 
 Report vulnerabilities through GitHub's private vulnerability reporting at [Report a vulnerability](https://github.com/AstralBeamAI/astralbeam/security/advisories/new).
 
-Please do not open a public issue, pull request, or Discord message for a suspected vulnerability. Private reporting keeps the details out of public view until a fix is available.
+Please do not report suspected vulnerabilities in public issues, pull requests, or chat messages. Private reporting keeps the details out of public view until a fix is available.
 
 A useful report includes:
 

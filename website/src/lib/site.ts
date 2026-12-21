@@ -16,7 +16,6 @@ export const siteMetadata = {
     logIn: "/auth/sign-in",
     docs: "/docs",
     github: "https://github.com/astralbeamai/astralbeam",
-    discord: "https://discord.gg/suehFycUvW",
     x: "https://x.com/AstralBeamAI",
   },
   socialImage: {
