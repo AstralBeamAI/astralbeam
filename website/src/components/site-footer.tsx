@@ -1,6 +1,6 @@
 import { siteMetadata } from "@/lib/site"
 
-const { docs: docsUrl, discord: discordUrl, github: githubUrl, x: xUrl } = siteMetadata.links
+const { docs: docsUrl, github: githubUrl, x: xUrl } = siteMetadata.links
 
 export function SiteFooter() {
   return (
@@ -12,9 +12,6 @@ export function SiteFooter() {
       <a href="/blog">BLOG</a>
       <a href={githubUrl} target="_blank" rel="noopener noreferrer">
         GITHUB
-      </a>
-      <a href={discordUrl} target="_blank" rel="noopener noreferrer">
-        DISCORD
       </a>
       <a href={xUrl} target="_blank" rel="noopener noreferrer">
         X

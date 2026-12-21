@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { blogPosts } from "@/lib/blog"
 import { siteMetadata, siteUrl } from "@/lib/site"
 
-const { logIn, docs, github, discord } = siteMetadata.links
+const { logIn, docs, github } = siteMetadata.links
 const llmsText = `# AstralBeam
 
 > AstralBeam lets developers add agentic chat to their web apps in minutes.
@@ -44,7 +44,6 @@ AstralBeam is for developers and product teams building SaaS and multi-tenant ap
 - [Blog](${siteUrl("/blog")}): Notes on building agents and their interfaces.
 ${blogPosts.map((post) => `- [${post.title}](${siteUrl(post.path)}): ${post.description}`).join("\n")}
 - [Source code](${github}): The open-source platform under AGPL-3.0.
-- [Discord](${discord}): Community chat with the AstralBeam team.
 
 ## Contact
 

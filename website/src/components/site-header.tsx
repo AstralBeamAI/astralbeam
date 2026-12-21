@@ -2,14 +2,13 @@ import { useEffect, useRef, useState } from "react"
 
 import astralbeamDarkLogoUrl from "@/assets/astralbeam-logo-dark.svg?url&no-inline"
 import astralbeamDarkWordmarkUrl from "@/assets/astralbeam-wordmark-dark.svg?url&no-inline"
-import { DiscordIcon, GithubIcon, XIcon } from "@/components/icons"
+import { GithubIcon, XIcon } from "@/components/icons"
 import { siteMetadata } from "@/lib/site"
 
 const {
   signUp: signUpUrl,
   logIn: logInUrl,
   docs: docsUrl,
-  discord: discordUrl,
   github: githubUrl,
   x: xUrl,
 } = siteMetadata.links
@@ -73,16 +72,6 @@ export function SiteHeader() {
               title="GitHub"
             >
               <GithubIcon />
-            </a>
-            <a
-              className="hud-nav-social"
-              href={discordUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="AstralBeam on Discord"
-              title="Discord"
-            >
-              <DiscordIcon />
             </a>
             <a
               className="hud-nav-social"
