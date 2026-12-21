@@ -59,7 +59,7 @@ function insertFailing(cause: object) {
   const failure = new EffectDrizzleQueryError({ query: "insert", params: ["secret"], cause })
   const database = {
     insert: () => ({ values: () => ({ returning: () => Effect.fail(failure) }) }),
-    transaction: (body: (transaction: unknown) => Effect.Effect<unknown>) => body(database),
+    $client: { withTransaction: <A>(effect: A) => effect },
   } as unknown as EffectDatabase
   return Layer.succeed(Database, database)
 }

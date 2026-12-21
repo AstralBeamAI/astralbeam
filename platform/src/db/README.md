@@ -9,7 +9,7 @@ Tenant services, chat and MCP scopes, and usage-limit subjects use `Organization
 - `database.ts` owns the separate process-wide pools, the shared SQL runtime and idempotent shutdown. It exports the Promise Drizzle client for Better Auth and the `Database` service with its replaceable layer.
 - `schema/config.ts` defines the global `config` table. Each row holds an encrypted `value`. The `Config` service in `src/lib/config` validates stored settings, recovers unreadable rows for `/configure`, and adds environment precedence and process-local caching. The shared model pricing catalog stores schema-validated JSON text in that same column and uses dedicated uncached reads so replicas see refreshed prices without restarting.
 - `migration-runner.ts` reads and applies the bundled Drizzle migrations approved through `/configure`. `migrate-command.ts` serves the compiled CLI and `bun run db migrate`.
-- `lib/` contains reusable database primitives such as credentials and encryption, PostgreSQL types and errors, optimistic locking, and rate limiting.
+- `lib/` contains reusable database primitives such as credentials and encryption, PostgreSQL types and errors, and rate limiting.
 - `schema.ts` is the schema entrypoint and re-exports every table and relation Drizzle Kit must discover.
 - `schema/` contains responsibility-named domain table and relation modules.
 - `migrations/` contains generated migration SQL, Drizzle snapshots, and optional TypeScript data migrations.
@@ -41,6 +41,14 @@ Database imports belong in server-only code and do not initialize resources. Dat
 Import `text` and `caseInsensitiveText` from `lib/columns.ts`. Both accept an optional `schema` for validation by the Effect read schema. Native Drizzle text writes keep the existing SQL types and codecs. `text({ enum })` infers the literal set from the tuple.
 
 JSONB columns use `jsonb({ schema })` from `lib/columns.ts`. Its synchronous Effect Schema codec validates Drizzle inserts, updates, ordinary reads, and relational JSON reads. Invalid values fail without including their content in the validation error. Structured records reject unknown fields, while Tenant and TenantUser metadata retain arbitrary JSON object keys. Raw SQL expressions and direct database access bypass this application validation. The PostgreSQL column types and existing constraints remain unchanged.
+
+## Validated writes
+
+Declare every application table with `defineTable(name, columns, constraints)`. It returns the native Drizzle table with a generated row `schema` and validated `insert`, `update`, and `delete` methods. Schemas are built on first use. Put `primaryKey` first in the constraints and pass the complete key and any `lockVersion` to updates and deletes.
+
+Inserts and updates validate supplied fields before SQL and the complete returned row before commit. An ordinary update uses one `UPDATE … RETURNING`, allowing callers to overwrite unreadable credentials. Versioned updates match and increment the expected version. Unversioned updates require a nonempty patch and match the primary key. Concurrent writes to the same field on an unversioned table are last-writer-wins. Updates and deletes report a missing match as `NotFound`. Deletes return no row to callers and never decode credentials. A failed validated write rolls back even when an enclosing transaction recovers the error.
+
+Use native Drizzle for conditional transitions, bulk writes, upserts, and Better Auth. Services own transactions that coordinate authorization, version checks, and related writes. Column schemas validate individual fields. Services and PostgreSQL constraints enforce rules involving multiple fields.
 
 ## Local services
 

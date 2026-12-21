@@ -1,18 +1,7 @@
 import { sql } from "drizzle-orm"
-import {
-  bigint,
-  boolean,
-  check,
-  integer,
-  numeric,
-  pgEnum,
-  unique,
-  primaryKey,
-  snakeCase,
-} from "drizzle-orm/pg-core"
+import { bigint, boolean, check, integer, numeric, pgEnum, unique } from "drizzle-orm/pg-core"
 
 import {
-  createSelectSchema,
   deferrableForeignKey,
   lockVersion,
   timestamps,
@@ -23,6 +12,7 @@ import {
 import { chatThread } from "./chat.ts"
 import type { OrganizationId, TenantId, TenantUserId } from "./organizations.ts"
 import { organizationForeignKey, tenantForeignKey, tenantUserForeignKey } from "./organizations.ts"
+import { defineTable, primaryKey } from "@/lib/persistence.server"
 import { DisplayNameSchema } from "@/lib/schemas"
 import {
   TimeZoneSchema,
@@ -61,7 +51,7 @@ const usageLimitColumns = {
   ...timestamps(),
 }
 
-export const usageLimit = snakeCase.table("usage_limit", usageLimitColumns, (table) => [
+export const usageLimit = defineTable("usage_limit", usageLimitColumns, (table) => [
   primaryKey({ name: "usage_limit_pkey", columns: [table.organizationId, table.id] }),
   check("usage_limit_name_length_check", sql`char_length(${table.name}) between 1 and 100`),
   check(
@@ -80,13 +70,11 @@ export const usageLimit = snakeCase.table("usage_limit", usageLimitColumns, (tab
   organizationForeignKey(table),
 ])
 
-export const UsageLimitRowSchema = createSelectSchema(usageLimit, usageLimitColumns)
-
 /**
  * One subject's usage in its current window of a limit. Global counters name no subject, and the
  * others name the tenant plus its tenant user or conversation, whose deletion removes the counter.
  */
-export const usageLimitCounter = snakeCase.table(
+export const usageLimitCounter = defineTable(
   "usage_limit_counter",
   {
     organizationId: uuidV7({ generated: false }).$type<OrganizationId>().notNull(),

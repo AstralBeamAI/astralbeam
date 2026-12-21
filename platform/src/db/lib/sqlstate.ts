@@ -4,7 +4,7 @@ export function sqlState(error: unknown): string | undefined {
   return postgresErrorField(error, "code")
 }
 
-type DatabaseFailure = { readonly _tag: "EffectDrizzleQueryError" | "SqlError" }
+type DatabaseFailure = { readonly _tag: "EffectDrizzleQueryError" | "SqlError" | "ValidationError" }
 
 /**
  * Fails with the domain error mapped to the violated constraint. Every other database failure is
@@ -19,7 +19,8 @@ export function mapDatabaseErrors<
       effect,
       (error): error is Extract<E, DatabaseFailure> =>
         Predicate.isTagged(error, "EffectDrizzleQueryError") ||
-        Predicate.isTagged(error, "SqlError"),
+        Predicate.isTagged(error, "SqlError") ||
+        Predicate.isTagged(error, "ValidationError"),
       (error) => {
         const constraint = postgresErrorField(error, "constraint")
         const mapped =
