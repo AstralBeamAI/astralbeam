@@ -68,7 +68,7 @@ export function SandboxProviderForm({
 }: SandboxProviderFormProps) {
   const navigate = useNavigate()
   const router = useRouter()
-  const initialProviderType = existing?.providerType ?? "daytona"
+  const initialProviderType = existing?.providerType ?? "browser-javascript"
   const initialSecret = existingSecret(existing)
   const [name, setName] = useState(existing?.name ?? "")
   const [providerType, setProviderType] = useState<SandboxProviderId>(initialProviderType)

@@ -1,5 +1,5 @@
-import { JSException, QuickJS, type JSValueHandle } from "quickjs-wasi"
-import { BROWSER_JAVASCRIPT_MODULE_SOURCES } from "../.generated/browser-javascript-modules.ts"
+import { EvalFlags, JSException, QuickJS, type JSValueHandle } from "quickjs-wasi"
+import { MODULE_PROXIES } from "../.generated/browser-javascript-modules.ts"
 import type { BrowserRuntimeCommand } from "./browser-runtime-worker.ts"
 import {
   browserSandboxPath,
@@ -22,7 +22,7 @@ function guestString(value: JSValueHandle | undefined, maximum: number) {
   return value.toString()
 }
 
-const javascriptPrelude = `({readFile, readText, writeFile, writeText, listFiles, call, log, encode, decode}) => {
+const javascriptPrelude = `({readFile, readText, writeFile, writeText, listFiles, loadModule, call, log, encode, decode}) => {
   const { stringify, parse } = JSON;
   const text = value => typeof value === "string" ? value : stringify(value) ?? String(value);
   const print = stream => (...values) => log(stream, values.map(text).join(" ") + "\\n");
@@ -37,6 +37,7 @@ const javascriptPrelude = `({readFile, readText, writeFile, writeText, listFiles
       };
     }
   };
+  globalThis.__loadModule = loadModule;
   globalThis.files = {readFile, readText, writeFile, writeText, listFiles: (path = "/workspace") => parse(listFiles(path))};
   globalThis.tools = {call: async (name, input = {}) => parse(await call(name, stringify(input)))};
   globalThis.console = {log: print("stdout"), info: print("stdout"), warn: print("stderr"), error: print("stderr")};
@@ -50,6 +51,7 @@ export async function executeBrowserJavaScript(options: ExecutionOptions) {
   let outputCharacters = 0
   let calls = 0
   let acceptingTools = true
+  const imports = new Set<string>()
   const pending = new Set<Promise<string>>()
   const unhandled = new Set<number>()
   const { workspace } = options
@@ -65,9 +67,8 @@ export async function executeBrowserJavaScript(options: ExecutionOptions) {
     },
     moduleLoader: {
       load: (name) => {
-        if (!Object.hasOwn(BROWSER_JAVASCRIPT_MODULE_SOURCES, name))
-          throw new Error("Module unavailable. Use xlsx, fflate or @xmldom/xmldom.")
-        return BROWSER_JAVASCRIPT_MODULE_SOURCES[name]!
+        if (Object.hasOwn(MODULE_PROXIES, name)) return MODULE_PROXIES[name]!
+        throw new Error("Module unavailable")
       },
     },
     wasi: () => ({ fd_write: () => 8 }),
@@ -139,6 +140,33 @@ export async function executeBrowserJavaScript(options: ExecutionOptions) {
       options.onOutput?.({ stream: outputStream, text })
       return vm.undefined
     })
+    const track = (promise: Promise<string>) => {
+      const result = promise.finally(() => pending.delete(result))
+      pending.add(result)
+      return vm.hostToHandle(result)
+    }
+    bind("loadModule", (input) => {
+      const name = guestString(input, 64)
+      const id = "loaded:" + name
+      if (
+        !acceptingTools ||
+        !options.loadModule ||
+        !Object.hasOwn(MODULE_PROXIES, name) ||
+        imports.has(id)
+      )
+        throw new Error("Module unavailable")
+      imports.add(id)
+      return track(
+        options.loadModule(name).then((source) => {
+          const loaded =
+            name === "sql.js"
+              ? vm.evalBytecode(Uint8Array.from(atob(source), (c) => c.charCodeAt(0)))
+              : vm.evalCode(source, id, EvalFlags.TYPE_MODULE)
+          loaded.dispose()
+          return id
+        }),
+      )
+    })
     bind("call", (name, input) => {
       if (!acceptingTools) throw new Error("Tool calls are unavailable during result serialization")
       const key = guestString(name, 256)
@@ -151,12 +179,11 @@ export async function executeBrowserJavaScript(options: ExecutionOptions) {
       const data = JSON.parse(guestString(input, 200_000)) as unknown
       if (!data || typeof data !== "object" || Array.isArray(data))
         throw new Error("Tool input must be a JSON object")
-      const result = options
-        .callTool(key, data as Record<string, unknown>)
-        .then((value) => JSON.stringify(value))
-        .finally(() => pending.delete(result))
-      pending.add(result)
-      return vm.hostToHandle(result)
+      return track(
+        options
+          .callTool(key, data as Record<string, unknown>)
+          .then((value) => JSON.stringify(value)),
+      )
     })
     using setup = vm.evalCode(javascriptPrelude)
     using serialize = vm.callFunction(setup, vm.undefined, host)

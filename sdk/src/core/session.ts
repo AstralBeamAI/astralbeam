@@ -714,6 +714,7 @@ export function createAstralBeamChat(
     globalThis.isSecureContext !== false &&
     typeof globalThis.crypto?.randomUUID === "function" &&
     globalThis.crypto.subtle &&
+    typeof Worker === "function" &&
     typeof WebAssembly !== "undefined" &&
     typeof Promise.withResolvers === "function"
       ? buildBrowserSandboxTools(browserSandbox)

@@ -14,7 +14,7 @@ curl -fsSL https://astralbeam.ai/install.sh | sh
 HOST=127.0.0.1 ~/.local/bin/astralbeam-platform start
 ```
 
-The installer verifies the release checksum and installs to `~/.local/bin`. Standalone bootstrap prepares embedded PostgreSQL and local file storage, generates private settings, and applies migrations. New starter agents receive Browser JavaScript, which runs QuickJS in the user's browser without Docker or virtualization. Existing environment settings and agents are preserved. Set `DEFAULT_BROWSER_SANDBOX=false` in `.env` before bootstrap to opt out. Add `--microsandbox` to prepare the optional [local runtime](/docs/dashboard/sandboxes#microsandbox), then select it on an agent. You can also run `bootstrap --microsandbox` later. Later starts reuse the saved settings. No Bun or separately managed database is needed for this path.
+The installer verifies the release checksum and installs to `~/.local/bin`. Standalone bootstrap prepares embedded PostgreSQL and local file storage, generates private settings, and applies migrations. Existing environment settings and agents are preserved. Add `--microsandbox` to prepare the optional [local runtime](/docs/dashboard/sandboxes#microsandbox), then select it on an agent. You can also run `bootstrap --microsandbox` later. Later starts reuse the saved settings. No Bun or separately managed database is needed for this path.
 
 Open http://localhost:4510/configure and [complete setup](#complete-setup). Run later commands from the same working directory so the binary finds its `.env` file. Stop with Ctrl+C.
 
@@ -132,6 +132,10 @@ The role needs permission to create the required extensions. Set `DATABASE_URL` 
 ### Embedded PostgreSQL
 
 Standalone bootstrap saves `DATABASE_URL=embedded` in `.env` for later starts and migrations. Keep the generated `embedded-postgres.json` credentials with the database. An external `DATABASE_URL` overrides this selection. Stop Platform before running database maintenance. See [Backups and restore](./operations.md#backups-and-restore).
+
+### Browser sandbox
+
+Across installation methods, new organizations receive Browser JavaScript on their starter agent. It runs QuickJS in the user's browser without Docker or virtualization. Set `DEFAULT_BROWSER_SANDBOX=false` in the server environment before creating an organization to opt out. Existing agents keep their settings.
 
 ### Local sandbox image
 

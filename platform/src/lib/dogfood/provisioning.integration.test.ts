@@ -214,6 +214,13 @@ describe.skipIf(!dogfoodIntegration.url)(
       ])
     })
 
+    test("operators can opt new starter agents out of browser execution", async () => {
+      process.env.DEFAULT_BROWSER_SANDBOX = "false"
+      await provisionDogfood()
+      expect(await db.select().from(agent)).toMatchObject([{ sandboxProviderId: null }])
+      expect(await db.select().from(sandboxProvider)).toEqual([])
+    })
+
     test("development seeds assign models and preserve edited providers", async () => {
       await provisionDogfood()
       for (const fixture of SEED_ORGANIZATIONS) {
@@ -592,7 +599,6 @@ describe.skipIf(!dogfoodIntegration.url)(
     })
 
     test("failed delivery retains provenance and retry reuses resources", async () => {
-      process.env.DEFAULT_BROWSER_SANDBOX = "true"
       dogfoodIntegration.failEmail = true
       await expect(provisionDogfood()).rejects.toMatchObject({ _tag: "OwnerOnboardingFailed" })
       expect((await getDatabaseConfig()).values.dogfood_organization_id).toBeUndefined()

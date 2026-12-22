@@ -82,7 +82,11 @@ export function AgentForm({
     existing ? existing.sandboxProviderId !== null : availableSandboxProviders.length > 0,
   )
   const [sandboxProviderId, setSandboxProviderId] = useState(
-    existing?.sandboxProviderId ?? availableSandboxProviders[0]?.id ?? NO_SANDBOX_PROVIDER,
+    existing?.sandboxProviderId ??
+      availableSandboxProviders.find((provider) => provider.providerType === "browser-javascript")
+        ?.id ??
+      availableSandboxProviders[0]?.id ??
+      NO_SANDBOX_PROVIDER,
   )
   const initialModel = models.find((model) => model.webAccess === true) ?? models[0]
   const [modelIds, setModelIds] = useState<string[]>([

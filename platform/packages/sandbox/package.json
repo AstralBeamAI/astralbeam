@@ -28,8 +28,10 @@
     "@xmldom/xmldom": "0.9.12",
     "dockerode": "^5.0.1",
     "fflate": "0.8.4",
+    "hyparquet": "1.35.3",
     "microsandbox": "0.7.16",
     "quickjs-wasi": "3.10.0",
+    "sql.js": "1.17.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

@@ -188,8 +188,8 @@ export function browserWasmSandbox(
 const quickJsRuntime: BrowserWasmRuntime = {
   name: "browser-javascript",
   async load() {
-    const { source, base64 } = await import("../.generated/browser-javascript-runtime.ts")
-    return { source, assets: { wasm: { base64, sha256: BROWSER_JAVASCRIPT_WASM_HASH } } }
+    const { source, base64, modules } = await import("../.generated/browser-javascript-runtime.ts")
+    return { source, modules, assets: { wasm: { base64, sha256: BROWSER_JAVASCRIPT_WASM_HASH } } }
   },
 }
 

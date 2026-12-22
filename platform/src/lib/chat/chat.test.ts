@@ -628,6 +628,8 @@ describe("Chat.run", () => {
       const options = chatRunTest.options[0]!
       assert.isEmpty(chatRunTest.hydrationCalls)
       assert.include(JSON.stringify(options.messages), `[Attached: ${filename}`)
+      if (state === "unsupported")
+        assert.include(JSON.stringify(options.messages), "[Attached: sales.tsv]")
       const browser = options.tools.find((tool) => tool.name === browserTool.name)
       assert.equal(Boolean(browser), state === "browser")
       assert.notEqual(browser?.description, browserTool.description)

@@ -201,6 +201,9 @@ test("an operator configures the deployment and an owner runs the dashboard end 
 
     await shell.openSection("Agents", "Agents")
     await agents.startCreate()
+    await expect(page.getByRole("combobox", { name: "Sandbox connection" })).toContainText(
+      "Browser JavaScript",
+    )
     await agents.fillForm({
       name: `Support agent ${identity.runId}`,
       systemPrompt: "You are a support assistant created by the end-to-end suite.",
@@ -217,10 +220,9 @@ test("an operator configures the deployment and an owner runs the dashboard end 
 
   await test.step("the owner reviews the sandbox providers page", async () => {
     await shell.openSection("Sandboxes", "Sandboxes")
-    await expect(sandboxes.emptyState()).toBeVisible()
-    // Creating one runs a real connection test against a container, which `specs/sandbox` covers
-    // on request; the journey stays deterministic and stops at the form.
+    await expect(sandboxes.card("Browser JavaScript")).toBeVisible()
     await sandboxes.startCreate()
+    await expect(page.locator("#sandbox-provider-type")).toContainText("Browser JavaScript")
     await captureMilestone(page, "06-sandboxes")
   })
 

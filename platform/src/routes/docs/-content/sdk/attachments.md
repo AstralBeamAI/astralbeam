@@ -27,7 +27,7 @@ Pass `attachments: false` to turn the feature off, or an object to narrow it.
 | `image` | PNG, JPEG, WebP, GIF | Directly, it is one of the model's own modalities |
 | `pdf` | PDF | Directly, as a document input |
 | `text` | Markdown, JSON, YAML, CSS, HTML, SVG, source files, logs | `read_attachment`, a page at a time |
-| `data` | CSV, TSV, Parquet, SQLite | Browser JavaScript reads CSV and TSV. For Parquet or SQLite queries, export CSV or use a server sandbox with a suitable reader |
+| `data` | CSV, TSV, Parquet, SQLite | Browser JavaScript reads CSV and TSV as text and loads Parquet and SQLite readers on demand |
 | `office` | Word (`.docx`), PowerPoint (`.pptx`), Excel (`.xlsx`) | Original files through sandbox tools. Requires a sandbox |
 
 ## How a file reaches the agent

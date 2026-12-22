@@ -18,6 +18,7 @@ export {
 export interface BrowserRuntimeCommand {
   code: string
   toolNames: readonly string[]
+  loadModule: (name: string) => Promise<string>
   callTool: (name: string, input: Record<string, unknown>) => Promise<unknown>
   onOutput: (output: BrowserOutputChunk) => void
 }
@@ -76,19 +77,25 @@ async function initializeRuntimeWorker(
       buffered = undefined
       lastFlush = performance.now()
     }
+    const request = (type: "tool" | "module", name: string, input?: Record<string, unknown>) => {
+      flush()
+      const callId = String(++sequence)
+      const deferred = Promise.withResolvers<unknown>()
+      calls.set(callId, deferred)
+      postMessage({ type, id, callId, name, input })
+      return deferred.promise.finally(() => calls.delete(callId))
+    }
     try {
       const value =
         operation === "run"
           ? await run({
               code,
               toolNames,
-              callTool: (name, input) => {
-                flush()
-                const callId = String(++sequence)
-                const deferred = Promise.withResolvers<unknown>()
-                calls.set(callId, deferred)
-                postMessage({ type: "tool", id, callId, name, input })
-                return deferred.promise.finally(() => calls.delete(callId))
+              callTool: (name, input) => request("tool", name, input),
+              loadModule: async (name) => {
+                const source = await request("module", name)
+                if (typeof source !== "string") throw new Error("Invalid module source")
+                return source
               },
               onOutput: ({ stream, text }) => {
                 if (buffered?.stream !== stream) flush()

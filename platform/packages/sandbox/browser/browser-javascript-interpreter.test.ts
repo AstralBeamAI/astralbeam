@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest"
-import { base64 } from "../.generated/browser-javascript-runtime.ts"
+import { base64, modules } from "../.generated/browser-javascript-runtime.ts"
 import { executeBrowserJavaScript } from "./browser-javascript-interpreter.ts"
 import { browserResourceLimits, createBrowserWorkspace } from "./browser-runtime-files.ts"
 
@@ -84,4 +84,34 @@ it.each([
   const result = await run(code, { toolNames: ["check"], callTool })
   expect(result.success).toBe(false)
   expect(callTool).toHaveBeenCalledTimes(calls)
+})
+
+it("loads only imported readers without replaying the script", async () => {
+  const loadModule = vi.fn(
+    async (name: string) => (await modules[name as keyof typeof modules]()).default,
+  )
+  const callTool = vi.fn().mockResolvedValue(null)
+  const options = {
+    loadModule,
+    callTool,
+    toolNames: ["save"],
+    memoryLimit: 32 * 1024 * 1024,
+    timeoutMs: 5000,
+  }
+  expect((await run('await import("constructor")', options)).success).toBe(false)
+  expect(loadModule).not.toHaveBeenCalled()
+  const result = await run(
+    `
+    await tools.call("save")
+    const name = "sql." + "js"
+    const [a,b] = await Promise.all([import(name), import(name)])
+    const SQL = await a.default()
+    const db = new SQL.Database()
+    try { return a === b && db.exec("SELECT 6*7")[0].values[0][0] } finally { db.close() }
+  `,
+    options,
+  )
+  expect(result).toEqual({ success: true, value: 42 })
+  expect(loadModule).toHaveBeenCalledExactlyOnceWith("sql.js")
+  expect(callTool).toHaveBeenCalledOnce()
 })

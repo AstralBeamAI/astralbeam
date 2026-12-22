@@ -1,6 +1,6 @@
 # Sandboxes
 
-A sandbox lets an agent run code, analyze files, and create downloads. Connect a provider, then assign it to the agents that need these tools. Cloud providers bill your account for use.
+A sandbox lets an agent run code, analyze files, and create downloads. New organizations get Browser JavaScript on their starter agent by default. New agents prefer that connection when available. You can disable Sandbox or select another provider on each agent. Cloud providers bill your account for use.
 
 ## Add and verify a provider
 

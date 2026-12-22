@@ -248,6 +248,8 @@ export class Chat extends Context.Service<
           id: input.managed.claim.threadId,
           messageId: input.managed.claim.assistantMessageId,
         })
+        const { browserSandbox, sandboxProviderId } = selectChatSandbox(agent, params)
+        const sandboxEnabled = Boolean(browserSandbox || sandboxProviderId)
         const {
           projected: inputMessages,
           messages,
@@ -258,7 +260,7 @@ export class Chat extends Context.Service<
           files: storedFiles,
           model,
           webAccessEnabled: agent.webAccessEnabled,
-          sandboxEnabled: agent.sandboxProviderId !== null,
+          sandboxEnabled,
           scope: { ...input.managed.claim.scope, threadId: input.managed.claim.threadId },
         })
         const unknownOutcome = history.some(
@@ -308,7 +310,6 @@ export class Chat extends Context.Service<
               : undefined
             // Resolving the sandbox provisions nothing. An unreadable configuration drops its tools and
             // prompts together, so the agent never offers a capability it does not have.
-            const { browserSandbox, sandboxProviderId } = selectChatSandbox(agent, params)
             const session = sandboxProviderId
               ? yield* sandboxes.session({
                   sandboxProviderId,
@@ -415,7 +416,7 @@ export class Chat extends Context.Service<
                       files: storedFiles,
                       model,
                       contextKey: chatCompactionContextKey(compactionState),
-                      sandboxEnabled: agent.sandboxProviderId !== null,
+                      sandboxEnabled,
                       webAccessEnabled: agent.webAccessEnabled,
                       scope,
                     }),
@@ -491,7 +492,7 @@ export class Chat extends Context.Service<
                       scope: { ...claim.scope, threadId: claim.threadId },
                       model,
                       webAccessEnabled: agent.webAccessEnabled,
-                      sandboxEnabled: agent.sandboxProviderId !== null,
+                      sandboxEnabled,
                     })
                     files.splice(0, files.length, ...normalized.files)
                     const refreshed = collectTools(saved)

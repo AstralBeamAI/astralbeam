@@ -1060,6 +1060,7 @@ test("server-side revocation interrupts generation and blocks subsequent sends",
 
 test("a restored send retries artifact publication on the original grant and continues into a widget turn", async () => {
   vi.stubGlobal("document", new EventTarget())
+  vi.stubGlobal("Worker", vi.fn())
   vi.stubGlobal("sessionStorage", memoryStorage())
   let phase = 0
   let available = true
@@ -1534,6 +1535,7 @@ test("failed native hydration blocks sends until a successful reload", async () 
 
 test("saved threads use their bound agent capabilities and reset uses the configured agent", async () => {
   vi.stubGlobal("document", new EventTarget())
+  vi.stubGlobal("Worker", vi.fn())
   let available = true
   const preview = vi.fn()
   const submitted = vi.fn()

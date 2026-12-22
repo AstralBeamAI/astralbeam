@@ -6,7 +6,7 @@ Browser JavaScript runs QuickJS with no server sandbox credentials. It loads on 
 
 Use HTTPS or localhost for browser execution. If the sandbox cannot start, check the browser console. The isolated frame needs an inline bootstrap, a blob worker and WebAssembly compilation. If your site policy blocks these, choose a server sandbox.
 
-For SQLite or Parquet queries, export the data to CSV or select a server sandbox with a suitable reader. Use a server sandbox for a shell, native programs, package installs.
+File libraries load only when a script imports them. Use `sql.js` for SQLite queries and `hyparquet` for Parquet files with Snappy or no compression. Use a server sandbox for larger files, a shell, native programs or package installs.
 
 Ask **"Create a small CSV and give me a download."** Check the command exit code and download the published result.
 

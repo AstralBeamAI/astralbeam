@@ -401,7 +401,7 @@ export class Agents extends Context.Service<Agents>()("astralbeam/agents/Agents"
             .orderBy(agent.createdAt, agent.id)
             .limit(1)
           let browserProvider: { id: string } | undefined
-          if (!existing && process.env.DEFAULT_BROWSER_SANDBOX === "true") {
+          if (!existing && process.env.DEFAULT_BROWSER_SANDBOX !== "false") {
             const { organizationId } = input
             const providerType = "browser-javascript"
             const providers = yield* transaction.query.sandboxProvider.findMany({

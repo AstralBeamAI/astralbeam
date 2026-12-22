@@ -160,7 +160,7 @@ Endpoints require public HTTPS and cannot redirect by default. Enable `allow_pri
 
 ## Sandbox providers
 
-Each organization manages encrypted sandbox credentials under [Sandboxes](/docs/dashboard/sandboxes). Saving requires a passing connection test. Agents can run without a sandbox.
+Each organization manages encrypted sandbox credentials under [Sandboxes](/docs/dashboard/sandboxes). Browser JavaScript is the default for new starter agents and needs no credentials. Server providers require a passing connection test. Agents can run without a sandbox.
 
 ## Applying changes
 

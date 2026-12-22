@@ -46,7 +46,10 @@ export function getBrowserSandboxToolDefinitions(hostTools: readonly { name: str
     "Run an async JavaScript function body in the browser and return JSON. Fresh variables per run. " +
     "Files persist in /workspace until stop or timeout. Originals in /workspace/uploads are read-only. " +
     "Use files.readText/writeText for text and CSV, files.readFile/writeFile for bytes, and files.listFiles(). " +
-    "No Buffer, DOM, network, shell or installs. For SQLite or Parquet queries ask for a CSV export. " +
+    "No Buffer, DOM, network, shell or installs. " +
+    "SQLite: const SQL=await (await import('sql.js')).default(); const db=new SQL.Database(files.readFile(path)); " +
+    "try { return db.exec(query) } finally { db.close() }. Parquet: await (await import('hyparquet')).parquetReadObjects(" +
+    "{file:files.readFile(path).buffer,rowEnd:100}). Convert bigint to strings for JSON. " +
     "For Excel use const XLSX = await import('xlsx'); XLSX.read(files.readFile(path), " +
     "{type:'array', sheetStubs:true}). Cell type 'z' has no stored value. Preview large sheets with sheetRows. Save with " +
     "files.writeFile(path, XLSX.write(book,{type:'buffer',bookType:'xlsx',compression:true})). For Word and PowerPoint " +

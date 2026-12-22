@@ -2,11 +2,14 @@ import type { ExecResult } from "@tanstack/ai-sandbox"
 import { browserResourceLimits, type BrowserResourceLimits } from "./browser-runtime-files.ts"
 import { browserSandboxFrameSource } from "./browser-sandbox-frame.ts"
 
+type BrowserModules = Readonly<Record<string, () => Promise<{ default: string }>>>
+
 /** Trusted, application-supplied worker code and its pinned runtime files. */
 export interface BrowserWasmRuntime {
   name: string
   load: () => Promise<{
     source: string
+    modules?: BrowserModules
     assets: Readonly<Record<string, { base64: string; sha256: string }>>
   }>
 }
@@ -28,6 +31,7 @@ export interface BrowserRuntimeSandbox {
   queue: Promise<unknown>
   lifetime: AbortController
   pending?: BrowserPending
+  modules?: BrowserModules | undefined
 }
 
 interface BrowserPending extends PromiseWithResolvers<unknown> {
@@ -132,7 +136,7 @@ function post({ frame, channel }: BrowserRuntimeSandbox, data: Record<string, un
 const runtimeAssets = new WeakMap<BrowserWasmRuntime, ReturnType<typeof verifyRuntimeAssets>>()
 
 async function verifyRuntimeAssets(runtime: BrowserWasmRuntime) {
-  const { source, assets } = await runtime.load()
+  const { source, assets, modules } = await runtime.load()
   // Opaque-origin workers lack SubtleCrypto, so verify each pinned asset on the host.
   const verified = Object.create(null) as Record<string, string>
   for (const [name, { base64, sha256 }] of Object.entries(assets)) {
@@ -144,7 +148,7 @@ async function verifyRuntimeAssets(runtime: BrowserWasmRuntime) {
     if (hash !== sha256) throw new Error("Browser runtime integrity check failed")
     verified[name] = base64
   }
-  return { source, assets: verified }
+  return { source, assets: verified, modules }
 }
 
 async function loadRuntimeFrame(sandbox: BrowserRuntimeSandbox, runtime: BrowserWasmRuntime) {
@@ -158,9 +162,10 @@ async function loadRuntimeFrame(sandbox: BrowserRuntimeSandbox, runtime: Browser
     runtimeAssets.set(runtime, loading)
     void loading.catch(() => runtimeAssets.delete(runtime))
   }
-  const { source, assets } = await loading
+  const { source, assets, modules } = await loading
   const { frame, channel, limits, lifetime } = sandbox
   if (lifetime.signal.aborted || !sandbox.pending) return
+  sandbox.modules = modules
   // A page CSP can block the srcdoc bootstrap before it can report its own failure.
   sandbox.pending.bootstrapTimer = setTimeout(() => {
     disposeBrowserRuntimeSandbox(
@@ -199,6 +204,19 @@ async function receive(sandbox: BrowserRuntimeSandbox, event: MessageEvent) {
   if (!pending.id && message.type === "booting") return clearTimeout(pending.bootstrapTimer)
   if (!pending.id && message.type === "ready") return pending.resolve(undefined)
   if (!pending.id || message.id !== pending.id) return
+  if (message.type === "module") {
+    const { name, callId } = message
+    const { modules } = sandbox
+    if (typeof name !== "string" || !modules || !Object.hasOwn(modules, name))
+      throw new Error("Unknown browser module")
+    const reply = { operation: "tool-result", id: pending.id, callId }
+    const result = await modules[name]!().then(
+      ({ default: value }) => ({ value }),
+      () => ({ error: `Could not load ${name}` }),
+    )
+    if (!pending.controller.signal.aborted) post(sandbox, { ...reply, ...result })
+    return
+  }
   if (message.type === "tool") return executeBrowserRuntimeTool(sandbox, pending, message)
   if (message.type === "error")
     return pending.reject(new Error("Browser runtime workspace operation failed"))
