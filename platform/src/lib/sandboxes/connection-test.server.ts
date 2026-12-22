@@ -16,6 +16,8 @@ export const runSandboxConnectionTest = Effect.fn("runSandboxConnectionTest")(fu
   readonly credentials: SandboxProviderCredentials[SandboxProviderId]
 }) {
   const testedAt = DateTime.formatIso(yield* DateTime.now)
+  if (input.provider === "browser-javascript")
+    return { status: "configured", testedAt } satisfies SandboxTestMetadata
   return yield* createSandboxProvider(input.provider, input).pipe(
     Effect.flatMap((provider) => {
       let checking: Promise<true> | undefined

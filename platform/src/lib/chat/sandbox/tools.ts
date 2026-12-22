@@ -1,36 +1,34 @@
+import {
+  clampSandboxText,
+  formatSandboxListing,
+  formatSandboxTextPage,
+  SANDBOX_MAX_PAGE_LINES,
+} from "@astralbeam/sandbox/workspace"
 import { type AnyServerTool, type ToolExecutionContext, toolDefinition } from "@tanstack/ai"
 import { resolveHarnessCwd, type SandboxHandle } from "@tanstack/ai-sandbox"
 import { sandboxWorkspaceBackend } from "@tanstack/ai-sandbox/harness"
 import { Clock, type Context, Effect, Result, Schema } from "effect"
 
 import { NonEmptyStringSchema } from "@/lib/schemas"
-import { detectSandboxArtifactMimeType } from "./artifacts"
 import {
   CHAT_SANDBOX_COMMAND_TIMEOUT_MS,
   CHAT_SANDBOX_FILE_TIMEOUT_MS,
   CHAT_SANDBOX_MAX_ARTIFACT_BYTES,
-  CHAT_SANDBOX_MAX_FILE_CHARACTERS,
-  CHAT_SANDBOX_MAX_LISTED_ENTRIES,
   CHAT_SANDBOX_MAX_OUTPUT_CHARACTERS,
-  CHAT_SANDBOX_MAX_PATH_LENGTH,
   CHAT_SANDBOX_MAX_WRITE_CHARACTERS,
   CHAT_SANDBOX_STATUS_EVENT,
 } from "./constants"
 import { ChatSandboxOperationFailed, type ChatSandboxUnavailable } from "./errors.ts"
 import { chatSandboxCall, logChatSandboxFailure } from "./operations"
 import type { ChatSandboxSession } from "./sandbox"
-import { resolveSandboxPath } from "./paths"
+import { resolveSandboxPath, SandboxPathSchema } from "./paths"
 import { toolSchema } from "@tanstack/ai-effect"
 
 const sandboxArtifactLimitMessage = `Artifacts are limited to ${CHAT_SANDBOX_MAX_ARTIFACT_BYTES} bytes. Compress or split the file.`
 
-const sandboxPath = NonEmptyStringSchema.pipe(
-  Schema.check(Schema.isMaxLength(CHAT_SANDBOX_MAX_PATH_LENGTH)),
-)
-
 const WriteSandboxFileInputSchema = toolSchema(
   Schema.Struct({
-    path: sandboxPath.annotate({
+    path: SandboxPathSchema.annotate({
       description: "File to create or replace, relative to the workspace or absolute inside it.",
     }),
     content: Schema.String.annotate({
@@ -41,7 +39,7 @@ const WriteSandboxFileInputSchema = toolSchema(
 
 const ReadSandboxFileInputSchema = toolSchema(
   Schema.Struct({
-    path: sandboxPath.annotate({ description: "File to read, inside the workspace." }),
+    path: SandboxPathSchema.annotate({ description: "File to read, inside the workspace." }),
     offset: Schema.optionalKey(
       Schema.Int.pipe(Schema.check(Schema.isGreaterThan(0))).annotate({
         description: "First line to read, numbered from 1. Defaults to 1.",
@@ -50,8 +48,10 @@ const ReadSandboxFileInputSchema = toolSchema(
     limit: Schema.optionalKey(
       Schema.Int.pipe(
         Schema.check(Schema.isGreaterThan(0)),
-        Schema.check(Schema.isLessThanOrEqualTo(2000)),
-      ).annotate({ description: "Maximum lines to read. Defaults to 2000, the maximum." }),
+        Schema.check(Schema.isLessThanOrEqualTo(SANDBOX_MAX_PAGE_LINES)),
+      ).annotate({
+        description: `Maximum lines to read. Defaults to ${SANDBOX_MAX_PAGE_LINES}, the maximum.`,
+      }),
     ),
   }),
 )
@@ -59,14 +59,16 @@ const ReadSandboxFileInputSchema = toolSchema(
 const ListSandboxFilesInputSchema = toolSchema(
   Schema.Struct({
     path: Schema.optionalKey(
-      sandboxPath.annotate({ description: "Directory to list. Defaults to the workspace root." }),
+      SandboxPathSchema.annotate({
+        description: "Directory to list. Defaults to the workspace root.",
+      }),
     ),
   }),
 )
 
 const PublishSandboxArtifactInputSchema = toolSchema(
   Schema.Struct({
-    path: sandboxPath.annotate({
+    path: SandboxPathSchema.annotate({
       description: "File to share with the user, inside the workspace.",
     }),
   }),
@@ -79,7 +81,7 @@ const RunSandboxCommandInputSchema = toolSchema(
         "Shell command to run. It goes through the sandbox's shell, so pipes and redirection work.",
     }),
     cwd: Schema.optionalKey(
-      sandboxPath.annotate({
+      SandboxPathSchema.annotate({
         description: "Working directory for the command. Defaults to the workspace root.",
       }),
     ),
@@ -92,7 +94,9 @@ type SandboxToolEffect<A> = Effect.Effect<A, ChatSandboxUnavailable | ChatSandbo
  * command and a timeout are ordinary results the agent can act on, and only a broken sandbox fails. */
 export function createChatSandboxTools(input: {
   readonly session: ChatSandboxSession
-  readonly publishArtifact: (bytes: Uint8Array) => Effect.Effect<string | undefined>
+  readonly publishArtifact: (
+    bytes: Uint8Array,
+  ) => Effect.Effect<{ fileId: string; mimeType: string; size: number } | undefined>
   /** The run's services, which each tool's Effect runs with. */
   readonly services: Context.Context<never>
 }): AnyServerTool[] {
@@ -175,9 +179,9 @@ export function createChatSandboxTools(input: {
     name: "sandbox_read_file",
     description:
       "Read a page of text from the sandbox. Use nextOffset for the next page. " +
-      "Each page has at most 2000 lines, and long content is truncated in the middle.",
+      `Each page has at most ${SANDBOX_MAX_PAGE_LINES} lines, and long content is truncated in the middle.`,
     inputSchema: ReadSandboxFileInputSchema,
-  }).server(({ path, offset = 1, limit = 2000 }, context) =>
+  }).server(({ path, offset = 1, limit = SANDBOX_MAX_PAGE_LINES }, context) =>
     runSandboxTool("sandbox_read_file", context, (handle) =>
       Effect.gen(function* () {
         const resolved = resolveSandboxPath(resolveHarnessCwd(handle), path)
@@ -187,17 +191,14 @@ export function createChatSandboxTools(input: {
           (signal) => backend.readLines(resolved.path, { offset, limit, signal }),
           CHAT_SANDBOX_FILE_TIMEOUT_MS,
         )
-        const clamped = clampSandboxText(page.lines.join("\n"), CHAT_SANDBOX_MAX_FILE_CHARACTERS)
-        const nextOffset = offset + page.lines.length
-        const more = page.total === undefined || nextOffset <= page.total
         return {
-          path: resolved.path,
-          relativePath: resolved.relativePath,
-          content: clamped.text,
-          truncated: clamped.truncated || more,
-          offset,
-          ...(more ? { nextOffset } : {}),
-          ...(page.total === undefined ? {} : { totalLines: page.size === 0 ? 0 : page.total }),
+          ...resolved,
+          ...formatSandboxTextPage({
+            text: page.lines.join("\n"),
+            offset,
+            nextOffset: offset + page.lines.length,
+            totalLines: page.size === 0 ? 0 : page.total,
+          }),
         }
       }),
     ),
@@ -217,15 +218,7 @@ export function createChatSandboxTools(input: {
           (signal) => handle.fs.list(resolved.path, { signal }),
           CHAT_SANDBOX_FILE_TIMEOUT_MS,
         )
-        return {
-          path: resolved.path,
-          relativePath: resolved.relativePath,
-          entries: entries.slice(0, CHAT_SANDBOX_MAX_LISTED_ENTRIES).map((entry) => ({
-            name: entry.name,
-            type: entry.type,
-          })),
-          truncated: entries.length > CHAT_SANDBOX_MAX_LISTED_ENTRIES,
-        }
+        return { ...resolved, ...formatSandboxListing(entries) }
       }),
     ),
   )
@@ -307,18 +300,9 @@ export function createChatSandboxTools(input: {
             refusal: sandboxArtifactLimitMessage,
           }
         }
-        // Sniffed from content, never from the extension, so a renamed file cannot change how
-        // the download route will serve it.
-        const mimeType = detectSandboxArtifactMimeType(bytes)
-        const fileId = yield* input.publishArtifact(bytes)
-        if (!fileId) return { refusal: "The file could not be published. Try again." }
-        return {
-          path: resolved.path,
-          relativePath: resolved.relativePath,
-          mimeType,
-          size: bytes.byteLength,
-          fileId,
-        }
+        const file = yield* input.publishArtifact(bytes)
+        if (!file) return { refusal: "The file could not be published. Try again." }
+        return { ...resolved, ...file }
       }).pipe(
         Effect.catchTag("ChatSandboxOperationFailed", (error) =>
           logChatSandboxFailure("publish_artifact", error).pipe(
@@ -338,20 +322,6 @@ export function createChatSandboxTools(input: {
     runSandboxCommand,
     publishSandboxArtifact,
   ]
-}
-
-/** Elide the middle, not the tail: a failing command's reason is usually its last line. */
-export function clampSandboxText(
-  text: string,
-  maximum: number,
-): { text: string; truncated: boolean } {
-  if (text.length <= maximum) return { text, truncated: false }
-  const half = Math.floor(maximum / 2)
-  const omitted = text.length - half * 2
-  return {
-    text: `${text.slice(0, half)}\n…[${omitted} characters omitted]…\n${text.slice(-half)}`,
-    truncated: true,
-  }
 }
 
 /** Single-quote for POSIX `sh`, which every provider's `exec` runs the command through. */

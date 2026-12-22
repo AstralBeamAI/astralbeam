@@ -21,6 +21,15 @@ export default defineConfig(({ mode }) => {
       port: Number(process.env.PORT ?? 4900),
       strictPort: true,
     },
-    plugins: [tailwindcss(), nitro({ preset: "bun" }), tanstackStart(), react()],
+    plugins: [
+      tailwindcss(),
+      nitro({
+        preset: "bun",
+        compressPublicAssets: { brotli: true },
+        routeRules: { "/assets/**": { headers: { Vary: "Accept-Encoding" } } },
+      }),
+      tanstackStart(),
+      react(),
+    ],
   }
 })

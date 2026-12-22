@@ -13,16 +13,32 @@ describe("detectSandboxArtifactMimeType", () => {
     assert.strictEqual(sniff([0x25, 0x50, 0x44, 0x46, 0x2d]), "application/pdf")
   })
 
+  it("distinguishes Office downloads from each other and generic ZIP files", () => {
+    const sniff = (entry: string) =>
+      detectSandboxArtifactMimeType(
+        new TextEncoder().encode(`PK\x03\x04[Content_Types].xml\0${entry}`),
+      )
+    assert.include(sniff("xl/workbook.xml"), "spreadsheetml.sheet")
+    assert.include(sniff("ppt/presentation.xml"), "presentationml.presentation")
+    assert.include(sniff("word/document.xml"), "wordprocessingml.document")
+    assert.strictEqual(sniff("other.xml"), "application/octet-stream")
+  })
+
   it("treats valid UTF-8 as plain text, so SVG can never be served as an image", () => {
     const svg = new TextEncoder().encode('<svg onload="alert(1)"></svg>')
     assert.strictEqual(detectSandboxArtifactMimeType(svg), "text/plain")
     assert.isFalse(isInlineArtifactMimeType("text/plain"))
+    assert.strictEqual(
+      detectSandboxArtifactMimeType(new TextEncoder().encode("a".repeat(4095) + "€")),
+      "text/plain",
+    )
   })
 
   it("treats NUL-bearing and invalid UTF-8 content as an opaque download", () => {
     const sniff = (bytes: number[]) => detectSandboxArtifactMimeType(new Uint8Array(bytes))
     assert.strictEqual(sniff([0x00, 0x01, 0x02]), "application/octet-stream")
     assert.strictEqual(sniff([0xc3, 0x28]), "application/octet-stream")
+    assert.strictEqual(sniff([...new Uint8Array(4096).fill(65), 0xff]), "application/octet-stream")
   })
 })
 

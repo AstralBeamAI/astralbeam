@@ -31,6 +31,7 @@ function selectRecording(rows: readonly unknown[]) {
   const predicates = { join: [] as SQL[], where: [] as SQL[] }
   const query = {
     from: () => query,
+    leftJoin: () => query,
     innerJoin: (_table: unknown, predicate: SQL) => {
       predicates.join.push(predicate)
       return query
@@ -123,6 +124,7 @@ describe("Agents", () => {
       attachmentsEnabled: true,
       webAccessEnabled: false,
       sandboxProviderId: null,
+      browserSandbox: null,
     }
     const { predicates, layer } = selectRecording([row])
     return Effect.gen(function* () {

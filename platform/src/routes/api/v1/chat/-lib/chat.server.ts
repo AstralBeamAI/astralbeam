@@ -3,6 +3,9 @@ import { Effect, Schema } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { ChatSubmissionReceiptSchema } from "./threads.server"
 import { chatArtifactResponse, chatFileSuccess } from "./files.server"
+import { ChatCapabilitiesSchema, UploadedChatFileSchema } from "@/lib/chat/schemas"
+import { CHAT_SANDBOX_MAX_ARTIFACT_BYTES } from "@/lib/chat/sandbox/constants"
+import { ChatRunTooLarge } from "./errors.ts"
 import { artifactContentDisposition } from "@/lib/chat/sandbox/artifacts"
 import { ApiUuidSchema, NonEmptyStringSchema, UuidV7Schema } from "@/lib/schemas.ts"
 import { TenantIdSchema } from "@/db/schema/organizations"
@@ -46,7 +49,7 @@ const chatRunInput = Schema.Struct({
   ],
 })
 
-const chatFileInput = Schema.Struct({
+const chatAttachmentInput = Schema.Struct({
   agentId: Schema.optionalKey(Schema.String),
   type: Schema.Literals(["image", "document"]),
   source: Schema.Struct({
@@ -55,22 +58,33 @@ const chatFileInput = Schema.Struct({
     mimeType: Schema.String,
   }),
   metadata: Schema.Struct({ filename: Schema.String }),
-})
+}).annotate({ identifier: "UploadChatFileBody" })
+
+const chatFileInput = Schema.Union([
+  chatAttachmentInput,
+  Schema.Struct({
+    type: Schema.Literal("artifact"),
+    data: Schema.Uint8ArrayFromBase64,
+    grant: Schema.Struct({
+      thread_id: UuidV7Schema,
+      source_message_id: UuidV7Schema,
+      source_part_id: ApiUuidSchema,
+      response_target_id: ApiUuidSchema,
+      client_id: ApiUuidSchema,
+    }),
+  }),
+]).annotate({ identifier: "UploadChatFileInput" })
 
 export const chatApi = HttpApiGroup.make("chat", { topLevel: true })
   .add(
     HttpApiEndpoint.post("uploadChatFile", "/chat/files", {
       payload: chatFileInput,
-      success: Schema.Struct({
-        fileId: UuidV7Schema,
-        mimeType: Schema.String,
-        byteSize: Schema.Int,
-      }).annotate({ identifier: "UploadedChatFile" }),
+      success: UploadedChatFileSchema,
     })
       .annotate(OpenApi.Summary, "Upload a chat file")
       .annotate(
         OpenApi.Description,
-        "Upload a file before sending a message using a synchronized tenant user JWT. The returned fileId is private to the uploader until sending attaches it to a message. Send it as source: { type: 'file', value: fileId }. Uploads do not expire. Maximum request size: 32 MiB.",
+        "Upload a file using a synchronized tenant user JWT. Attachment file IDs are private until sending associates them with a message using source: { type: 'file', value: fileId }. For a browser artifact, pass the committed tool grant and encode at most 10 MiB of file bytes as base64. An identical retry returns the same file ID. Maximum request size: 32 MiB.",
       ),
     HttpApiEndpoint.post("runChat", "/chat", {
       headers: Schema.Struct({
@@ -92,13 +106,13 @@ export const chatApi = HttpApiGroup.make("chat", { topLevel: true })
     HttpApiEndpoint.get("getChatConfig", "/chat/config", {
       query: Schema.Struct({ agentId: Schema.optionalKey(Schema.String) }),
       success: Schema.Struct({
-        capabilities: Schema.Struct({ attachments: Schema.Boolean }),
+        capabilities: ChatCapabilitiesSchema,
       }).annotate({ identifier: "ChatConfiguration" }),
     })
       .annotate(OpenApi.Summary, "Get chat capabilities")
       .annotate(
         OpenApi.Description,
-        "Read the selected agent's attachment grant using a tenant user JWT. Omit agentId to use the organization's default agent. Client settings may narrow this grant, never widen it.",
+        "Read the selected agent's attachment and browser sandbox grants using a tenant user JWT. Omit agentId to use the organization's default agent. Client settings may narrow these grants, never widen them.",
       ),
     HttpApiEndpoint.get("getChatUsage", "/chat/usage", {
       query: Schema.Struct({ threadId: Schema.optionalKey(UuidV7Schema) }),
@@ -200,6 +214,22 @@ export function chatHandlers(api: typeof ApiV1) {
             const input = yield* Schema.decodeUnknownEffect(chatFileInput)(body).pipe(
               Effect.mapError(() => new ChatThreadInvalid()),
             )
+            if (input.type === "artifact") {
+              if (input.data.length > CHAT_SANDBOX_MAX_ARTIFACT_BYTES)
+                return yield* new ChatRunTooLarge()
+              const { grant, data } = input
+              const scope = yield* threads.resolveScope({ principal })
+              const artifact = yield* threads.publishBrowserArtifact({
+                scope,
+                id: grant.thread_id,
+                messageId: grant.source_message_id,
+                partId: grant.source_part_id,
+                targetId: grant.response_target_id,
+                clientId: grant.client_id,
+                bytes: data,
+              })
+              return HttpServerResponse.jsonUnsafe(artifact)
+            }
             if (!(yield* chat.capabilities({ principal, agentId: input.agentId })).attachments)
               return yield* new ChatAttachmentsDisabled()
             const scope = yield* threads.resolveScope({ principal })

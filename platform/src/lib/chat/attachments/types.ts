@@ -16,6 +16,8 @@ export interface ChatAttachmentOutcome {
 
 /** Original bytes and decoded text for text attachments. */
 export interface ChatAttachmentFile {
+  readonly fileId?: string
+  readonly byteSize?: number
   readonly text?: string
   /** Unique within the run and used as the basename in the sandbox uploads directory. */
   readonly handle: string
@@ -27,7 +29,7 @@ export interface ChatAttachmentFile {
 /** Saved files keep their handles without reading original bytes until a tool needs them. */
 export type ChatAttachmentSource =
   | ChatAttachmentFile
-  | (Pick<ChatAttachmentFile, "handle" | "filename" | "mimeType"> & {
+  | (Pick<ChatAttachmentFile, "handle" | "filename" | "mimeType" | "fileId" | "byteSize"> & {
       readonly bytes?: never
       readonly text?: never
       readonly load: (signal?: AbortSignal) => Promise<ChatAttachmentFile>

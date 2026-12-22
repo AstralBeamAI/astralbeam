@@ -6,6 +6,7 @@ import {
   modelMessagesToUIMessages,
   StreamProcessor,
   type ChatMiddleware,
+  type ChatMiddlewareContext,
   type ModelMessage,
   type StreamChunk,
   type Tool,
@@ -58,7 +59,10 @@ interface ManagedChatStreamOptions {
   readonly agentId: string
   readonly publicHistory: UIMessage[]
   readonly refreshContext?:
-    | ((claim: ChatWriterClaim) => Promise<{
+    | ((
+        claim: ChatWriterClaim,
+        ctx: ChatMiddlewareContext,
+      ) => Promise<{
         providerMessages: ModelMessage[]
         tools: AnyTool[]
         systemPrompts: string[]
@@ -408,9 +412,9 @@ export function managedChatMiddleware(options: ManagedChatStreamOptions) {
     setup(ctx) {
       completion = getPersistenceCompletion(ctx).waitForRunCompletion()
     },
-    async onConfig() {
+    async onConfig(ctx) {
       await options.execute(options.threads.assertActive({ claim: state.claim }))
-      const config = await options.refreshContext?.(state.claim)
+      const config = await options.refreshContext?.(state.claim, ctx)
       if (config) {
         state.tools = config.tools
         state.publicHistory = config.publicHistory

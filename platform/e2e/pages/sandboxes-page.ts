@@ -8,10 +8,6 @@ import { waitForHydration } from "../hydration.ts"
  */
 export function sandboxesPage(page: Page) {
   return {
-    emptyState(): Locator {
-      return page.getByText("No sandbox providers yet")
-    },
-
     card(name: string): Locator {
       return page.locator('[data-slot="card"]').filter({ hasText: name })
     },

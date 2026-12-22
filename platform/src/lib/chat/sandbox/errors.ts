@@ -17,9 +17,3 @@ export class ChatSandboxOperationFailed extends Schema.TaggedError<
     ? "The sandbox did not respond in time"
     : "The sandbox operation failed"
 }
-
-/** The agent's provider configuration is gone or unreadable, so the run goes without a sandbox. */
-export class ChatSandboxConfigurationUnreadable extends Schema.TaggedError<
-  ChatSandboxConfigurationUnreadable,
-  { readonly brand: unique symbol }
->()("ChatSandboxConfigurationUnreadable", {}) {}

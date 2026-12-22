@@ -1,6 +1,13 @@
 import { posix } from "node:path"
+import * as Schema from "effect/Schema"
 
-import { CHAT_SANDBOX_ROOT } from "./constants"
+import { NonEmptyStringSchema } from "@/lib/schemas"
+import { CHAT_SANDBOX_MAX_PATH_LENGTH, CHAT_SANDBOX_ROOT } from "./constants"
+
+export const SandboxPathSchema = NonEmptyStringSchema.check(
+  Schema.isMaxLength(CHAT_SANDBOX_MAX_PATH_LENGTH),
+  Schema.makeFilter((value) => value.isWellFormed() && !value.includes("\0")),
+)
 
 /** A result the agent should read and correct, rather than a broken sandbox. */
 export interface SandboxRefusal {

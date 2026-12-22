@@ -26,6 +26,7 @@ import {
   SandboxProviderUnavailable,
 } from "./errors.ts"
 import {
+  isProviderCredentials,
   decodeProviderOptions,
   type SandboxProviderCredentials,
   type SandboxProviderId,
@@ -95,8 +96,7 @@ function readStoredCredentials(
   row: SandboxProviderRow,
   storedCredentials: string | null,
 ): SandboxProviderCredentials[SandboxProviderId] | null {
-  if (row.providerType === "docker" || row.providerType === "microsandbox")
-    return storedCredentials === null ? {} : null
+  if (isProviderCredentials(row.providerType, {})) return storedCredentials === null ? {} : null
   const decrypted = decryptDatabaseValue({
     storedValue: storedCredentials,
     schema: SandboxProviderCredentialsPayloadSchema,
@@ -112,7 +112,7 @@ function readStoredCredentials(
 }
 
 function credentialsPayload(input: SaveSandboxProviderInput & { id: string }) {
-  return input.providerType === "docker" || input.providerType === "microsandbox"
+  return isProviderCredentials(input.providerType, {})
     ? null
     : {
         sandboxProviderId: input.id,

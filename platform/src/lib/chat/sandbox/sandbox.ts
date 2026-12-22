@@ -1,9 +1,11 @@
 import { createHmac, randomUUID } from "node:crypto"
 
+import { SANDBOX_RUN_JAVASCRIPT_TOOL } from "@astralbeam/sdk/core"
 import { defineSandbox, resolveHarnessCwd, type SandboxHandle } from "@tanstack/ai-sandbox"
 import { Context, Deferred, Effect, Exit, Layer, Option, Ref, Scope } from "effect"
 
 import { APP_HANDLE } from "@/lib/constants"
+import type { ChatAgent } from "@/lib/agents/agents.server"
 import { errorReason } from "@/lib/runtime/failure-report.server"
 import { SandboxProviderFactory } from "@/lib/sandboxes/factory.server"
 import { SandboxProviders } from "@/lib/sandboxes/providers.server"
@@ -11,10 +13,17 @@ import { CHAT_ATTACHMENT_UPLOAD_DIRECTORY } from "../attachments/constants"
 import { CHAT_SANDBOX_FILE_TIMEOUT_MS } from "./constants"
 import { makeChatSandboxLeases } from "./leases"
 import { chatSandboxCall, logChatSandboxFailure } from "./operations"
-import { ChatSandboxConfigurationUnreadable, ChatSandboxUnavailable } from "./errors.ts"
+import { ChatSandboxUnavailable } from "./errors.ts"
 import { chatPrincipalScope } from "../identity"
 import type { ChatAttachmentSource } from "../attachments/types"
-import type { ChatPrincipal } from "../types"
+import type { ChatParams, ChatPrincipal } from "../types"
+
+export function selectChatSandbox(agent: ChatAgent, { tools }: ChatParams) {
+  const { browserSandbox, sandboxProviderId } = agent
+  if (!browserSandbox) return { browserSandbox, sandboxProviderId }
+  const supported = tools.some(({ name }) => name === SANDBOX_RUN_JAVASCRIPT_TOOL)
+  return { browserSandbox: supported ? browserSandbox : null, sandboxProviderId: null }
+}
 
 /** CUSTOM events show provisioning progress before a tool can return its result. */
 export type ChatSandboxStatus = { readonly state: "starting" | "ready" | "error" }
@@ -69,7 +78,7 @@ export class ChatSandboxes extends Context.Service<
     /** Resolves the agent's stored provider into a run's session without provisioning anything. */
     readonly session: (
       input: ChatSandboxSessionInput,
-    ) => Effect.Effect<ChatSandboxSession, ChatSandboxConfigurationUnreadable, Scope.Scope>
+    ) => Effect.Effect<ChatSandboxSession | null, never, Scope.Scope>
   }
 >()("astralbeam/chat/ChatSandboxes") {
   static readonly layerNoDeps = Layer.effect(
@@ -87,6 +96,7 @@ export class ChatSandboxes extends Context.Service<
             organizationId,
             id: input.sandboxProviderId,
           })
+          if (configuration.provider === "browser-javascript") return null
           const scope = yield* Scope.fork(yield* Effect.scope)
           const configurationId = createHmac("sha256", ownerId)
             .update(
@@ -165,7 +175,7 @@ export class ChatSandboxes extends Context.Service<
             Effect.annotateLogs({ reason: errorReason(error) }),
           ),
         ),
-        Effect.mapError(() => new ChatSandboxConfigurationUnreadable()),
+        Effect.orElseSucceed(() => null),
       )
 
       return ChatSandboxes.of({ session })

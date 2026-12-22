@@ -16,7 +16,6 @@ import { SandboxStatusPill } from "./components/sandbox-status.tsx"
 import {
   acceptAttachmentFiles,
   attachmentContentParts,
-  readAttachmentData,
   resolveAttachmentOptions,
 } from "./lib/attachments.ts"
 import { DEFAULT_API_URL, DEFAULT_TITLE } from "../lib/constants.ts"
@@ -25,7 +24,7 @@ import { createDebugLogger } from "../lib/debug.ts"
 import { ASK_QUESTIONNAIRE_TOOL } from "../core/protocol.ts"
 import type { AstralBeamChatCore } from "../core/session.ts"
 import { authenticationIdentity } from "../core/auth.ts"
-import { newUuid } from "../core/threads.ts"
+import { newUuid, readAttachmentData } from "../core/threads.ts"
 import { chatDraftIdentity } from "../lib/drafts.ts"
 import type { DraftAttachment, QuestionnaireAnswer } from "./lib/types.ts"
 import { describeUsageLimit, hasPendingToolRun, lastPartInProgress } from "./lib/utils.ts"

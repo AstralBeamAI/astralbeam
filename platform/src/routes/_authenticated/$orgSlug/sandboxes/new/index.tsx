@@ -38,7 +38,7 @@ function NewSandboxProviderPage() {
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Add sandbox provider</h1>
         <p className="text-sm text-muted-foreground">
-          Saving runs a real connection test first, so a provider is never stored untested.
+          Saving validates configuration. Server providers also run a connection test.
         </p>
       </div>
       <SandboxProviderForm

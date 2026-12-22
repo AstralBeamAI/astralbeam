@@ -1,5 +1,9 @@
-import { Result } from "effect"
-import { CHAT_ATTACHMENT_MAGIC_BYTES } from "../attachments/constants"
+import { Buffer, isUtf8 } from "node:buffer"
+import {
+  CHAT_ATTACHMENT_MAGIC_BYTES,
+  CHAT_ATTACHMENT_MIME_TYPE_BY_EXTENSION,
+  CHAT_ATTACHMENT_OFFICE_MIME_TYPES,
+} from "../attachments/constants"
 
 function matchesMagicBytes(
   bytes: Uint8Array,
@@ -18,24 +22,24 @@ function matchesMagicBytes(
  */
 export function detectSandboxArtifactMimeType(bytes: Uint8Array): string {
   for (const [mimeType, signature] of Object.entries(CHAT_ATTACHMENT_MAGIC_BYTES)) {
-    if (matchesMagicBytes(bytes, signature)) return mimeType
+    if (!matchesMagicBytes(bytes, signature)) continue
+    if (!CHAT_ATTACHMENT_OFFICE_MIME_TYPES.includes(mimeType)) return mimeType
+    // OOXML formats share a ZIP signature. Package entry names are visible without inflating data.
+    const zip = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    if (zip.includes("[Content_Types].xml")) {
+      if (zip.includes("xl/workbook.xml")) return CHAT_ATTACHMENT_MIME_TYPE_BY_EXTENSION.xlsx!
+      if (zip.includes("ppt/presentation.xml")) return CHAT_ATTACHMENT_MIME_TYPE_BY_EXTENSION.pptx!
+      if (zip.includes("word/document.xml")) return CHAT_ATTACHMENT_MIME_TYPE_BY_EXTENSION.docx!
+    }
+    return "application/octet-stream"
   }
-  if (isPlainText(bytes)) return "text/plain"
+  if (!bytes.includes(0) && isUtf8(bytes)) return "text/plain"
   return "application/octet-stream"
 }
 
 /** An artifact renders inline only as a sniffed raster image; everything else downloads. */
 export function isInlineArtifactMimeType(mimeType: string): boolean {
   return mimeType.startsWith("image/")
-}
-
-function isPlainText(bytes: Uint8Array): boolean {
-  // NUL is the practical text/binary discriminator; a full decode then proves valid UTF-8.
-  const head = bytes.subarray(0, 4096)
-  return (
-    !head.includes(0) &&
-    Result.isSuccess(Result.try(() => new TextDecoder("utf-8", { fatal: true }).decode(head)))
-  )
 }
 
 /**

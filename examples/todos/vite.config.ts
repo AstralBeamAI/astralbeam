@@ -13,5 +13,13 @@ export default defineConfig({
     port: Number(process.env.PORT ?? 4700),
     strictPort: true,
   },
-  plugins: [nitro({ preset: "bun" }), tanstackStart(), react()],
+  plugins: [
+    nitro({
+      preset: "bun",
+      compressPublicAssets: { brotli: true },
+      routeRules: { "/assets/**": { headers: { Vary: "Accept-Encoding" } } },
+    }),
+    tanstackStart(),
+    react(),
+  ],
 })

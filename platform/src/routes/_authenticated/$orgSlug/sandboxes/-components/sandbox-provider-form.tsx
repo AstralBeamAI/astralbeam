@@ -68,7 +68,7 @@ export function SandboxProviderForm({
 }: SandboxProviderFormProps) {
   const navigate = useNavigate()
   const router = useRouter()
-  const initialProviderType = existing?.providerType ?? "daytona"
+  const initialProviderType = existing?.providerType ?? "browser-javascript"
   const initialSecret = existingSecret(existing)
   const [name, setName] = useState(existing?.name ?? "")
   const [providerType, setProviderType] = useState<SandboxProviderId>(initialProviderType)
@@ -118,10 +118,11 @@ export function SandboxProviderForm({
     providerType === "vercel" ? "credentials.token" : "credentials.apiKey",
   )
   const requiresConnectionTest =
-    !existing ||
-    existing.providerType !== providerType ||
-    !Equal.equals(existing.options, options) ||
-    secret.trim() !== initialSecret
+    providerType !== "browser-javascript" &&
+    (!existing ||
+      existing.providerType !== providerType ||
+      !Equal.equals(existing.options, options) ||
+      secret.trim() !== initialSecret)
   const disabled = saving || readOnly
 
   const save = async () => {
@@ -265,12 +266,6 @@ export function SandboxProviderForm({
                 </InputGroupAddon>
               </InputGroup>
               <FieldError id="sandbox-credential-error" errors={credentialErrors} />
-              {existing && existing.providerType !== providerType && (
-                <FieldDescription>
-                  Changing providers requires new credentials; the previous credentials will be
-                  removed.
-                </FieldDescription>
-              )}
               {existing &&
                 !existing.credentialsReadable &&
                 existing.providerType === providerType && (
@@ -280,6 +275,11 @@ export function SandboxProviderForm({
                 )}
             </Field>
           )}
+          {existing &&
+            existing.providerType !== providerType &&
+            (initialSecret || !existing.credentialsReadable) && (
+              <FieldDescription>Changing providers removes the saved credentials.</FieldDescription>
+            )}
         </FieldGroup>
       </CardContent>
       {!readOnly && (

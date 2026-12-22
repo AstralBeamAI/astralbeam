@@ -40,6 +40,9 @@
         "src/start.ts",
       ],
     },
-    "packages/sandbox": {},
+    "packages/sandbox": {
+      // The build script bundles these entry points into browser worker and module sources.
+      "entry": ["browser/browser-javascript-guest-*.ts", "browser/browser-javascript-worker.ts"],
+    },
   },
 }

@@ -71,6 +71,7 @@ import {
   organization,
   organizationConfiguration,
   providerModel,
+  sandboxProvider,
   tenant,
   tenantUser,
   usageLimit,
@@ -164,6 +165,7 @@ describe.skipIf(!dogfoodIntegration.url)(
       process.env.BETTER_AUTH_SECRET = "dogfood-integration-auth-key-not-for-production"
       process.env.OPENAI_API_KEY = "sk-development-provisioning-test-only"
       process.env.DEFAULT_OPENAI_API_KEY = "sk-default-provisioning-test-only"
+      delete process.env.DEFAULT_BROWSER_SANDBOX
       process.env.TURNSTILE_SITE_KEY = "1x00000000000000000000AA"
       process.env.TURNSTILE_SECRET_KEY = "1x0000000000000000000000000000000AA"
       process.env.SUPPORT_EMAIL_ADDRESS = "support@example.com"
@@ -210,6 +212,13 @@ describe.skipIf(!dogfoodIntegration.url)(
           windowUnit: "month",
         },
       ])
+    })
+
+    test("operators can opt new starter agents out of browser execution", async () => {
+      process.env.DEFAULT_BROWSER_SANDBOX = "false"
+      await provisionDogfood()
+      expect(await db.select().from(agent)).toMatchObject([{ sandboxProviderId: null }])
+      expect(await db.select().from(sandboxProvider)).toEqual([])
     })
 
     test("development seeds assign models and preserve edited providers", async () => {
@@ -598,7 +607,12 @@ describe.skipIf(!dogfoodIntegration.url)(
       expect(await db.select().from(account)).toHaveLength(0)
       const keys = await db.select().from(apiKey)
       expect(keys).toHaveLength(1)
-      expect(await db.select().from(agent)).toHaveLength(1)
+      const starters = await db.select().from(agent)
+      expect(starters).toHaveLength(1)
+      expect(await db.select().from(sandboxProvider)).toMatchObject([
+        { id: starters[0]!.sandboxProviderId, providerType: "browser-javascript" },
+      ])
+      await db.update(agent).set({ sandboxProviderId: null })
       await db.update(organization).set({ name: "Renamed dogfood", slug: "renamed-dogfood" })
       expect(
         await runAppEffect(readDogfoodOnboarding((await getDatabaseConfig()).values)),
@@ -608,7 +622,7 @@ describe.skipIf(!dogfoodIntegration.url)(
       expect(sendResetPasswordEmail).toHaveBeenCalledTimes(2)
       expect(await db.select().from(user)).toHaveLength(1)
       expect(await db.select().from(apiKey)).toEqual(keys)
-      expect(await db.select().from(agent)).toHaveLength(1)
+      expect(await db.select().from(agent)).toMatchObject([{ sandboxProviderId: null }])
       const { values } = await getDatabaseConfig()
       expect(values.dogfood_pending_setup).toBeUndefined()
       expect(await runAppEffect(readDogfoodOnboarding(values))).toMatchObject({

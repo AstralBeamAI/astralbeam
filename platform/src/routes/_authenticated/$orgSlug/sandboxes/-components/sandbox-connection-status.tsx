@@ -8,10 +8,15 @@ export type SandboxConnectionStatusProps = {
 
 export function SandboxConnectionStatus({ metadata }: SandboxConnectionStatusProps) {
   return (
-    <Alert variant={metadata.status === "success" ? "default" : "destructive"}>
-      <AlertTitle>Connection {metadata.status === "success" ? "verified" : "failed"}</AlertTitle>
+    <Alert variant={metadata.status === "failure" ? "destructive" : "default"}>
+      <AlertTitle>
+        {metadata.status === "configured"
+          ? "Browser execution configured"
+          : `Connection ${metadata.status === "success" ? "verified" : "failed"}`}
+      </AlertTitle>
       <AlertDescription>
-        Last tested <LocalDateTime value={metadata.testedAt} dateStyle="medium" />
+        {metadata.status === "configured" ? "Saved" : "Last tested"}{" "}
+        <LocalDateTime value={metadata.testedAt} dateStyle="medium" />
         {metadata.errorCode ? ` · ${metadata.errorCode.replaceAll("_", " ")}` : ""}
       </AlertDescription>
     </Alert>

@@ -17,11 +17,14 @@ test("invalid host results identify the completed tool and warn against retrying
 
 test("JSON-compatible host results retain their values", async () => {
   const result = { id: "issue-1", assignee: null, completed: false, labels: ["launch"], count: 0 }
-  const tool = buildAgentTools(
-    {},
-    { get_issue: { description: "Read an issue", execute: () => result } },
-    () => Promise.resolve({ widget: "unused", rendered: false }),
+  const execute = vi.fn(() => result)
+  const tool = buildAgentTools({}, { get_issue: { description: "Read an issue", execute } }, () =>
+    Promise.resolve({ widget: "unused", rendered: false }),
   ).find((entry) => entry.name === "get_issue")!
 
-  await expect(tool.execute!({})).resolves.toEqual(result)
+  const signal = new AbortController().signal
+  await expect(
+    tool.execute!({}, { toolCallId: "call-1", abortSignal: signal, emitCustomEvent: vi.fn() }),
+  ).resolves.toEqual(result)
+  expect(execute).toHaveBeenCalledWith({}, { toolCallId: "call-1", signal })
 })

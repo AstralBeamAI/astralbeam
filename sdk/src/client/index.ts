@@ -31,6 +31,7 @@ export type {
   QuickReply,
   StandardSchemaV1,
   ToolDefinition,
+  ToolExecutionContext,
   WidgetDefinition,
 } from "../lib/types.ts"
 export { defineTool, defineWidget } from "../lib/define.ts"

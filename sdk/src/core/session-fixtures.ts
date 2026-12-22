@@ -17,3 +17,12 @@ export function disposeTestSessions() {
   for (const chat of sessions) chat.dispose()
   sessions.length = 0
 }
+
+export function memoryStorage() {
+  const values = new Map<string, string>()
+  return {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+    removeItem: (key: string) => values.delete(key),
+  }
+}

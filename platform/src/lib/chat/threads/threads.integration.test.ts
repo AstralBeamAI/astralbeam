@@ -45,6 +45,7 @@ import {
   chatToolResponse,
   organization,
   organizationConfiguration,
+  sandboxProvider,
   tenant,
   tenantUser,
 } from "@/db/schema"
@@ -98,8 +99,15 @@ const filesLayer = ChatFiles.layerNoDeps.pipe(
   Layer.provideMerge(StoredFiles.layerNoDeps.pipe(Layer.provideMerge(storage))),
   Layer.provideMerge(Database.layer),
 )
+let afterArtifactUpload = Effect.void
 const runtime = ManagedRuntime.make(
-  ChatThreads.layerNoDeps.pipe(Layer.provideMerge([filesLayer, UsageLimits.layer])),
+  ChatThreads.layerNoDeps.pipe(
+    Layer.updateService(StoredFiles, (store) => ({
+      ...store,
+      upload: (input) => store.upload(input).pipe(Effect.tap(() => afterArtifactUpload)),
+    })),
+    Layer.provideMerge([filesLayer, UsageLimits.layer]),
+  ),
 )
 
 describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
@@ -119,6 +127,7 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     await runtime.dispose()
   })
   beforeEach(async () => {
+    afterArtifactUpload = Effect.void
     await db.execute(sql`truncate organization cascade`)
     const [org] = await db
       .insert(organization)
@@ -158,13 +167,7 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
   const create = () => runtime.runPromise(service.create({ scope }))
   const runManagedChat = (input: Parameters<typeof prepareManagedChat>[0]) =>
     runtime.runPromise(
-      prepareManagedChat(input).pipe(
-        Effect.provide(SandboxProviders.layer),
-        Effect.provideService(Agents, {
-          resolveForChat: () =>
-            Effect.succeed({ attachmentsEnabled: true, sandboxProviderId: null }),
-        } as unknown as typeof Agents.Service),
-      ),
+      prepareManagedChat(input).pipe(Effect.provide([Agents.layer, SandboxProviders.layer])),
     )
   const admit = (id: string) =>
     runtime.runPromise(
@@ -299,18 +302,151 @@ describe.skipIf(!integration.url)("PostgreSQL chat conversations", () => {
     },
   )
 
+  const browserPublication = async (path = "report.txt") => {
+    const { id, agentId, lockVersion } = await create()
+    const { organizationId } = scope
+    const { tenantUserId } = other
+    const [provider] = await db
+      .insert(sandboxProvider)
+      .values({ organizationId, name: "Browser", providerType: "browser-javascript", options: {} })
+      .returning()
+    await db
+      .update(agent)
+      .set({ sandboxProviderId: provider!.id })
+      .where(and(eq(agent.organizationId, organizationId), eq(agent.id, agentId!)))
+    await runtime.runPromise(
+      service.setParticipant({ scope, id, lockVersion, tenantUserId, role: "manager" }),
+    )
+    const { claim, thread } = await admit(id)
+    const partId = crypto.randomUUID()
+    await runtime.runPromise(
+      complete({
+        claim: claim!,
+        payload: chatTestToolPayload({
+          id: partId,
+          type: "tool-call",
+          toolCallId: "browser-artifact",
+          name: "sandbox_publish_artifact",
+          arguments: JSON.stringify({ path }),
+          executionLocation: "browser",
+          targets: [{ id: targetA, tenantUserId: scope.tenantUserId, clientId: targetA }],
+        }),
+      }),
+    )
+    const request = {
+      scope,
+      id,
+      messageId: claim!.assistantMessageId,
+      partId,
+      targetId: targetA,
+      clientId: targetA,
+      bytes: new TextEncoder().encode("report"),
+    }
+    const publish = (overrides: Partial<typeof request> = {}) =>
+      runtime.runPromise(service.publishBrowserArtifact({ ...request, ...overrides }))
+    return { request, publish, id, lockVersion: thread.lockVersion }
+  }
+
+  test("artifact grants reject paths that exit then re-enter the browser workspace", async () => {
+    const { publish } = await browserPublication("../workspace/report.txt")
+    await expect(publish()).rejects.toMatchObject({ _tag: "ChatThreadInvalid" })
+    expect(await db.select().from(fileObject)).toEqual([])
+  })
+
+  test("browser artifacts require the committed grant and concurrent retries keep one file", async () => {
+    const { request, publish } = await browserPublication()
+    for (const [patch, _tag] of [
+      [{ scope: other }, "ChatThreadForbidden"],
+      [{ scope: foreign }, "ChatThreadNotFound"],
+      [{ clientId: targetB }, "ChatThreadForbidden"],
+      [{ targetId: targetB }, "ChatThreadInvalid"],
+    ] as const)
+      await expect(publish(patch)).rejects.toMatchObject({ _tag })
+    expect(await db.select().from(fileObject)).toEqual([])
+
+    const bothUploaded = Promise.withResolvers<void>()
+    let uploads = 0
+    afterArtifactUpload = Effect.promise(() => {
+      if (++uploads === 2) bothUploaded.resolve()
+      return bothUploaded.promise
+    })
+    const [first, concurrent] = await Promise.all([publish(), publish()])
+    expect(first).toEqual(concurrent)
+    expect(await db.select().from(chatFile)).toMatchObject([
+      { fileObjectId: first.fileId, messageId: request.messageId, threadId: request.id },
+    ])
+    expect(await publish({ id: request.id.toUpperCase() })).toEqual(first)
+    const submit = (fileId: string) =>
+      runtime.runPromise(
+        service.resolveTools({
+          scope,
+          id: request.id,
+          clientId: targetA,
+          results: [
+            {
+              assistantMessageId: request.messageId,
+              toolPartId: request.partId,
+              responseTargetId: targetA,
+              payload: chatTestToolPayload({
+                id: crypto.randomUUID(),
+                type: "tool-result",
+                outcome: "succeeded",
+                output: {
+                  fileId,
+                  mimeType: first.mimeType,
+                  path: "/workspace/report.txt",
+                  relativePath: "report.txt",
+                  size: 6,
+                },
+              }),
+            },
+          ],
+        }),
+      )
+    await expect(submit(crypto.randomUUID())).rejects.toMatchObject({ _tag: "ChatThreadInvalid" })
+    await submit(first.fileId)
+    await expect(publish({ bytes: new Uint8Array([1]) })).rejects.toMatchObject({
+      _tag: "ChatThreadConflict",
+    })
+    const statuses = (await db.select().from(fileObject)).map(({ status }) => status).sort()
+    expect(statuses).toEqual(["purging", "stored"])
+
+    await db
+      .update(sandboxProvider)
+      .set({ providerType: "docker" })
+      .where(eq(sandboxProvider.organizationId, scope.organizationId))
+    await expect(publish()).rejects.toMatchObject({ _tag: "ChatThreadForbidden" })
+    const saved = await runtime.runPromise(
+      files.read({ scope: { ...scope, threadId: request.id }, fileId: first.fileId }),
+    )
+    expect(saved.bytes).toEqual(request.bytes)
+  })
+
+  test("artifact publication rechecks membership after uploading bytes", async () => {
+    const { publish, id, lockVersion } = await browserPublication()
+    afterArtifactUpload = service
+      .removeParticipant({ scope: other, id, lockVersion, tenantUserId: scope.tenantUserId })
+      .pipe(Effect.orDie)
+    await expect(publish()).rejects.toMatchObject({ _tag: "ChatThreadNotFound" })
+    expect(await db.select().from(chatFile)).toEqual([])
+    expect(await db.select().from(fileObject)).toMatchObject([{ status: "purging" }])
+  })
+
   test("published files belong to the assistant message, remain scoped, and retire with their conversation", async () => {
     const thread = await create()
     const { claim } = await admit(thread.id)
     const report = "x".repeat(2 * 1024 * 1024)
     const bytes = new TextEncoder().encode(report)
-    const fileId = await runtime.runPromise(service.publishArtifact({ claim: claim!, bytes }))
+    const { fileId, mimeType, size } = await runtime.runPromise(
+      service.publishArtifact({ claim: claim!, bytes }),
+    )
     const [association] = await db.select().from(chatFile).where(eq(chatFile.fileObjectId, fileId))
     expect(association).toMatchObject({ messageId: claim!.assistantMessageId, threadId: thread.id })
     expect(association!.id).not.toBe(fileId)
     const stored = await runtime.runPromise(
       files.read({ scope: { ...scope, threadId: thread.id }, fileId }),
     )
+    expect({ mimeType, size }).toEqual({ mimeType: stored.mimeType, size: stored.bytes.length })
     expect(new TextDecoder().decode(stored.bytes)).toBe(report)
     await expect(
       runtime.runPromise(files.read({ scope: { ...foreign, threadId: thread.id }, fileId })),

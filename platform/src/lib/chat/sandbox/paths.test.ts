@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
+import * as Schema from "effect/Schema"
 
 import { CHAT_SANDBOX_ROOT } from "./constants.ts"
-import { resolveSandboxPath } from "./paths.ts"
+import { resolveSandboxPath, SandboxPathSchema } from "./paths.ts"
 
 // Daytona's real workspace directory, which is what makes the virtual-root mapping load-bearing.
 const REAL_ROOT = "/home/daytona/workspace"
@@ -13,6 +14,13 @@ function sandboxPathRefusal(root: string, path: string): string | undefined {
 }
 
 describe("resolveSandboxPath", () => {
+  it.each(["", "file\0name", "file\ud800", "a".repeat(513)])(
+    "rejects invalid tool paths",
+    (path) => {
+      expect(() => Schema.decodeSync(SandboxPathSchema)(path)).toThrow()
+    },
+  )
+
   it("resolves a relative path against the real workspace root", () => {
     expect(resolveSandboxPath(REAL_ROOT, "src/app.py")).toEqual({
       path: `${REAL_ROOT}/src/app.py`,

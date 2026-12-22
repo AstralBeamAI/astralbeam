@@ -61,7 +61,7 @@ jobs:
         with:
           path: sdk/dist
           # Only build inputs, so a test or documentation change keeps the cached build.
-          key: sdk-dist-${{ runner.os }}-${{ hashFiles('.bun-version', 'bunfig.toml', 'sdk/bunfig.toml', 'tsconfig.base.json', 'sdk/package.json', 'bun.lock', 'sdk/tsconfig.json', 'sdk/tsdown.config.ts', 'sdk/scripts/**', 'sdk/src/**', '!sdk/src/**/*.test.*', '!sdk/src/widget/styles.generated.ts') }}
+          key: sdk-dist-${{ runner.os }}-${{ hashFiles('.bun-version', 'bunfig.toml', 'sdk/bunfig.toml', 'tsconfig.base.json', 'sdk/package.json', 'bun.lock', 'sdk/tsconfig.json', 'sdk/tsdown.config.ts', 'platform/packages/sandbox/package.json', 'platform/packages/sandbox/workspace.ts', 'platform/packages/sandbox/scripts/**', 'platform/packages/sandbox/browser/**', '!platform/packages/sandbox/browser/**/*.test.*', 'sdk/scripts/**', 'sdk/src/**', '!sdk/src/**/*.test.*', '!sdk/src/widget/styles.generated.ts') }}
 
       - name: Build the SDK
         background: true

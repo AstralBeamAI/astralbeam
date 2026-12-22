@@ -1,7 +1,9 @@
 import { cloneAndDeepFreezeJson, type SchemaInput, toolDefinition } from "@tanstack/ai/client"
 import type {
   JsonSchemaObject,
+  ParametersSchema,
   ToolDefinition as HostToolDefinition,
+  ToolExecutionContext,
   WidgetDefinition,
 } from "../lib/types.ts"
 import type { DebugLogger } from "../lib/debug.ts"
@@ -134,6 +136,30 @@ function buildAskQuestionnaireTool() {
   }).client()
 }
 
+export async function executeHostTool(
+  name: string,
+  parameters: ParametersSchema | undefined,
+  input: Record<string, unknown>,
+  context: ToolExecutionContext,
+  resolve: () => HostToolDefinition,
+  start?: () => void,
+) {
+  context.signal?.throwIfAborted()
+  const validated = await validateParameters(parameters, input)
+  if (validated === null) throw new Error(`Input for tool "${name}" failed schema validation`)
+  context.signal?.throwIfAborted()
+  const current = resolve()
+  start?.()
+  const output = await current.execute(validated, context)
+  try {
+    return cloneAndDeepFreezeJson(output)
+  } catch {
+    throw new Error(
+      `Tool "${name}" ran, but its result is not JSON-compatible. Its changes may already be applied. Read current state before retrying. Return plain JSON values and omit undefined fields.`,
+    )
+  }
+}
+
 /** Wraps declared host tools, resolving current callbacks through the session's execution guard. */
 function buildHostTools(
   tools: Record<string, HostToolDefinition>,
@@ -151,25 +177,16 @@ function buildHostTools(
       try {
         const resolve = guardHostExecution?.(name, tool, context?.toolCallId)
         debug?.("tool", `executing host tool "${name}"`, { input })
-        const validated = await validateParameters(
+        const output = await executeHostTool(
+          name,
           tool.parameters,
           (input ?? {}) as Record<string, unknown>,
+          { signal: context?.abortSignal, toolCallId: context?.toolCallId },
+          resolve ?? (() => tool),
+          () => {
+            started = true
+          },
         )
-        if (validated == null) {
-          debug?.("error", `input for host tool "${name}" failed schema validation`, { input })
-          throw new Error(`Input for tool "${name}" failed schema validation`)
-        }
-        context?.abortSignal?.throwIfAborted()
-        const current = resolve?.() ?? tool
-        started = true
-        let output = await current.execute(validated)
-        try {
-          output = cloneAndDeepFreezeJson(output)
-        } catch {
-          throw new Error(
-            `Tool "${name}" ran, but its result is not JSON-compatible. Its changes may already be applied. Read current state before retrying. Return plain JSON values and omit undefined fields.`,
-          )
-        }
         debug?.("tool", `host tool "${name}" returned`, { output })
         return output
       } catch (error) {

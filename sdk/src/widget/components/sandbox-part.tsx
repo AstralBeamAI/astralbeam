@@ -28,11 +28,7 @@ import { SandboxCodeBlock } from "./sandbox-code.tsx"
 import { SandboxCommandLog } from "./sandbox-command-log.tsx"
 import { ToolDisclosure } from "./tool-disclosure.tsx"
 
-/**
- * A sandbox tool call in the transcript. These are the endpoint's own server-side tools, so unlike
- * a host tool the widget knows exactly what their input and output mean and can show the file it
- * wrote as a file and the command it ran as a terminal, instead of both as pretty-printed JSON.
- */
+/** Render a sandbox tool call using the file, script, or command recorded in the transcript. */
 export function SandboxPart({ part }: { part: ChatToolCallPart }) {
   const failed = part.state === "error"
   const refusal = sandboxRefusal(part)
@@ -84,7 +80,8 @@ export function SandboxPart({ part }: { part: ChatToolCallPart }) {
         }
         label={
           <>
-            {running ? "Running" : "Ran"} <Code>{command.command}</Code>
+            {running ? "Running" : "Ran"}{" "}
+            {command.language ? "JavaScript" : <Code>{command.command}</Code>}
             {command.finished && summary && (
               <span className="text-muted-foreground">
                 {" · "}

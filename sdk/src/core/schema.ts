@@ -1,9 +1,15 @@
 import {
+  canonicalInterruptJson,
   convertSchemaToJsonSchema,
   validateWithStandardSchema,
   type SchemaInput,
 } from "@tanstack/ai/client"
-import type { JsonSchemaObject, ParametersSchema, StandardSchemaV1 } from "../lib/types.ts"
+import type {
+  JsonSchemaObject,
+  ParametersSchema,
+  StandardSchemaV1,
+  ToolDefinition,
+} from "../lib/types.ts"
 
 // Standard Schemas convert via Standard JSON Schema (Zod v4.2+, ArkType). Validation-only schemas
 // fall back to an open object, none to an empty one. Export failures surface instead of falling back.
@@ -24,4 +30,18 @@ export async function validateParameters(
 ): Promise<Record<string, unknown> | null> {
   const result = await validateWithStandardSchema<Record<string, unknown>>(parameters, input)
   return result.success ? (result.data ?? {}) : null
+}
+
+// A host rerender can recreate an identical JSON schema. Executable validators require identity.
+const schemaIdentity = (schema?: ParametersSchema) =>
+  schema && !("~standard" in schema) ? canonicalInterruptJson(schema) : schema
+
+export function resolveHostTool(
+  tools: Record<string, ToolDefinition>,
+  name: string,
+  parameters?: ParametersSchema,
+) {
+  const tool = Object.hasOwn(tools, name) ? tools[name] : undefined
+  if (tool && schemaIdentity(tool.parameters) === schemaIdentity(parameters)) return tool
+  throw new DOMException("Host tool authority changed", "AbortError")
 }

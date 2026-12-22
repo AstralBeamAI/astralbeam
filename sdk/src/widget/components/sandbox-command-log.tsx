@@ -7,18 +7,15 @@ import { SandboxCodeBlock } from "./sandbox-code.tsx"
  * of its own when it actually has something in it.
  */
 export function SandboxCommandLog({ run }: { run: SandboxCommandRun }) {
-  if (!run.finished) {
-    return (
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <SandboxCodeBlock caption="Command" language="bash">{`$ ${run.command}`}</SandboxCodeBlock>
-        <p className="text-xs text-muted-foreground italic">Still running…</p>
-      </div>
-    )
-  }
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <SandboxCodeBlock caption="Command" language="bash">{`$ ${run.command}`}</SandboxCodeBlock>
-      {!run.timedOut && (
+      <SandboxCodeBlock
+        caption={run.language ? "JavaScript" : "Command"}
+        language={run.language ?? "bash"}
+      >
+        {run.language ? run.command : `$ ${run.command}`}
+      </SandboxCodeBlock>
+      {!run.timedOut && (run.finished || run.stdout.length > 0) && (
         <SandboxCodeBlock caption="Output" language="ansi" emptyLabel="No output">
           {run.stdout}
         </SandboxCodeBlock>
@@ -28,6 +25,12 @@ export function SandboxCommandLog({ run }: { run: SandboxCommandRun }) {
           {run.stderr}
         </SandboxCodeBlock>
       )}
+      {run.value !== undefined && (
+        <SandboxCodeBlock caption="Result" language="json">
+          {JSON.stringify(run.value, null, 2)}
+        </SandboxCodeBlock>
+      )}
+      {!run.finished && <p className="text-xs text-muted-foreground italic">Still running…</p>}
     </div>
   )
 }

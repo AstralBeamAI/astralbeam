@@ -13,7 +13,6 @@ import { isAstralBeamApiError, type JwtOptions } from "../api/api.ts"
 import {
   listThreads,
   listThreadMessages,
-  getThreadAttachment,
   type GetThreadAttachmentParams,
   getTenant,
   listTenants,
@@ -25,6 +24,7 @@ import {
   type TenantUserPage,
 } from "../api/generated/api.ts"
 import type { AstralBeamTokenSource } from "../lib/types.ts"
+import { loadThreadFile } from "./threads.ts"
 
 export interface AstralBeamListingCoreOptions {
   apiUrl?: string | undefined
@@ -273,14 +273,7 @@ export function loadDirectoryThreadFile(
 ) {
   return listingRequest(session, signal, async (auth) => {
     try {
-      const response = await getThreadAttachment(
-        { ...params, delivery: "direct" },
-        {
-          ...auth,
-          headers: options?.preview ? { "X-File-Preview": "true" } : {},
-        },
-      )
-      return await response.blob()
+      return await loadThreadFile({ ...params, delivery: "direct" }, auth, options?.preview)
     } catch (error) {
       if (
         options?.preview &&

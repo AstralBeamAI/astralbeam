@@ -355,10 +355,7 @@ jobs:
         run: bun install --frozen-lockfile --os=linux --os=darwin --cpu=x64 --cpu=arm64 --libc=glibc
 
       - name: Build the SDK
-        # Skips the build task's `pack --dry-run`, since the next step packs it for real.
-        run: |
-          bun run --cwd sdk generate:styles
-          bun run --cwd sdk tsdown
+        run: bun run --cwd sdk build:dist
 
       - name: Build the CLI and compile the Linux and Apple Silicon binaries
         working-directory: cli

@@ -3,6 +3,17 @@ import * as Schema from "effect/Schema"
 import { NonEmptyStringSchema, UuidV7Schema } from "@/lib/schemas"
 import { UsageLimitIdSchema } from "@/lib/usage-limits/schemas"
 
+export const ChatCapabilitiesSchema = Schema.Struct({
+  attachments: Schema.Boolean,
+  browserSandbox: Schema.NullOr(Schema.Literal("javascript")),
+})
+
+export const UploadedChatFileSchema = Schema.Struct({
+  fileId: UuidV7Schema,
+  mimeType: Schema.String,
+  byteSize: Schema.Int,
+}).annotate({ identifier: "UploadedChatFile" })
+
 const ChatExternalIdSchema = NonEmptyStringSchema.pipe(Schema.check(Schema.isMaxLength(255)))
 
 const ChatTenantSchema = Schema.Struct({

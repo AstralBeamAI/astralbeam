@@ -1,5 +1,4 @@
 // Chat-chunk-only: turns the files a user picks into the message parts the chat endpoint reads.
-// Pure except for readAttachmentData, so the limits and the classification are testable.
 
 import type { ContentPart } from "@tanstack/ai/client"
 import type { AstralBeamChatAttachmentOptions } from "../../lib/types.ts"
@@ -194,24 +193,6 @@ export function acceptAttachmentFiles<TFile extends AttachmentFileInfo>({
       draft: { ...base, mimeType: classified.mimeType, kind: classified.kind, status: "reading" },
       file,
     }
-  })
-}
-
-/**
- * Reads a file as base64 without the data-URI prefix, which is what a `data` content source
- * carries; the MIME type travels beside it on the source, not inside the payload.
- */
-export function readAttachmentData(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(reader.error ?? new Error("The file could not be read."))
-    reader.onload = () => {
-      const result = typeof reader.result === "string" ? reader.result : ""
-      const comma = result.indexOf(",")
-      if (comma < 0) reject(new Error("The file could not be read."))
-      else resolve(result.slice(comma + 1))
-    }
-    reader.readAsDataURL(file)
   })
 }
 

@@ -85,6 +85,7 @@ const restTestState = vi.hoisted(() => ({
   thread: vi.fn(),
   threadSnapshot: vi.fn(),
   threadToolResponse: vi.fn(),
+  browserArtifact: vi.fn(),
   threadParticipants: vi.fn(),
   threadSetParticipant: vi.fn(),
   threadResolveTools: vi.fn(),
@@ -262,6 +263,7 @@ const restTestServices = Layer.mergeAll(
     get: (input: unknown) => restTestState.thread(input) as never,
     snapshot: (input: unknown) => restTestState.threadSnapshot(input) as never,
     authorizeToolResponse: (input: unknown) => restTestState.threadToolResponse(input) as never,
+    publishBrowserArtifact: (input: unknown) => restTestState.browserArtifact(input) as never,
     participants: (input: unknown) => restTestState.threadParticipants(input) as never,
     setParticipant: (input: unknown) => restTestState.threadSetParticipant(input) as never,
     resolveTools: (input: unknown) => restTestState.threadResolveTools(input) as never,
@@ -466,6 +468,38 @@ afterEach(() => {
 })
 
 describe("v1 router boundary", () => {
+  test("chat file uploads validate artifact grants and bytes before publication", async () => {
+    const grant = {
+      thread_id: restOtherId,
+      source_message_id: restOrgId,
+      source_part_id: restUserId,
+      response_target_id: restTenantId,
+      client_id: restBrowserId,
+    }
+    const publish = (data: string) =>
+      restRequest("/chat/files", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${restTenantJwt}` },
+        json: { type: "artifact", grant, data },
+      })
+    const file = { fileId: restUserId, mimeType: "application/octet-stream", byteSize: 1 }
+    restTestState.browserArtifact.mockReturnValue(Effect.succeed(file))
+    expect((await publish("invalid!")).status).toBe(400)
+    expect((await publish(new Uint8Array(10 * 1024 * 1024 + 1).toBase64())).status).toBe(413)
+    const response = await publish("/w==")
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toEqual(file)
+    expect(restTestState.browserArtifact).toHaveBeenCalledExactlyOnceWith({
+      scope: restThreadScope,
+      id: grant.thread_id,
+      messageId: grant.source_message_id,
+      partId: grant.source_part_id,
+      targetId: grant.response_target_id,
+      clientId: grant.client_id,
+      bytes: Uint8Array.of(255),
+    })
+  })
+
   test("documentation search uses the shared index with API authentication and bounded queries", async () => {
     const result = await sdkSearchDocumentation(
       { q: "customCss" },
@@ -1210,7 +1244,9 @@ describe("REST API through the Effect Fetch handler", () => {
         expect(response.status).toBe(status)
         expect(response.headers.get("content-type")).toContain("application/problem+json")
         expect(response.headers.get("access-control-allow-origin")).toBe("*")
-        expect(await response.json()).toMatchObject({ status })
+        expect(await response.json()).toMatchObject(
+          status === 415 ? { status, detail: "Use application/json." } : { status },
+        )
       }
     }
     restTestState.agent.mockReturnValue(Effect.fail(new ChatAgentNotFound()))

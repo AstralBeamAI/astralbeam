@@ -8,7 +8,7 @@ import { fileObject } from "@/db/schema/files"
 import { StorageUnavailable } from "./errors"
 import { ObjectStorage } from "./object-storage.server"
 
-const fileSha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
+export const fileSha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 
 type StoredFile = typeof fileObject.$inferSelect
 type FileUpload = { organizationId: string; bytes: Uint8Array; contentType: string }

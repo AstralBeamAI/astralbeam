@@ -11,6 +11,7 @@ import {
   type AdapterYieldChunk,
   type TextOptions,
   type ChatMiddleware,
+  type ChatMiddlewareContext,
   type DebugOption,
   type ModelMessage,
   type StreamChunk,
@@ -19,6 +20,7 @@ import {
 import { Deferred, Effect, Fiber, Layer, Stream } from "effect"
 import { TestConsole } from "effect/testing"
 import { beforeEach, vi } from "vitest"
+import { BROWSER_SANDBOX_FILES_EVENT } from "@astralbeam/sdk/core"
 
 import { IS_DEVELOPMENT_SERVER } from "@/lib/runtime/environment.server"
 
@@ -29,11 +31,11 @@ const chatRunTest = vi.hoisted(() => ({
     systemPrompts: string[]
     tools: Tool[]
     adapter: AnyTextAdapter
-    reasoning?: "high"
     toolExecution?: "sequential"
     debug: DebugOption
     middleware: ChatMiddleware[]
   }>,
+  reasoning: undefined as TextOptions["reasoning"],
   hydrationCalls: [] as Parameters<typeof ChatFiles.Service.hydrate>[0][],
   started: Promise.withResolvers<void>(),
   closed: Promise.withResolvers<void>(),
@@ -52,6 +54,7 @@ vi.mock("@tanstack/ai-effect", async (original) => {
         input: TextOptions,
       ): AsyncGenerator<AdapterYieldChunk> {
         try {
+          chatRunTest.reasoning = input.reasoning
           if (chatRunTest.runError) yield chatRunTest.runError
           else
             yield { type: EventType.TEXT_MESSAGE_CONTENT, messageId: "partial", delta: "Partial" }
@@ -73,7 +76,9 @@ vi.mock("@tanstack/ai-effect", async (original) => {
       }
       return actual.chat({
         ...options,
-        middleware: options.middleware.filter((entry) => entry.name === "compaction"),
+        middleware: options.middleware.filter(
+          (entry) => entry.name === "compaction" || entry.name === "model-settings",
+        ),
       })
     },
   }
@@ -94,12 +99,11 @@ import { Chat } from "./chat.ts"
 import { McpTools } from "../mcp/tools.server"
 import { ChatThreads, type MessageRecord } from "./threads/threads"
 import { CHAT_MODEL_UNAVAILABLE_MESSAGE, CHAT_SANDBOX_SYSTEM_PROMPT } from "./constants.ts"
-import { ChatSandboxConfigurationUnreadable } from "./sandbox/errors.ts"
 import { ChatSandboxes } from "./sandbox/sandbox.ts"
 import type { ChatPrincipal } from "./types.ts"
 import type { ChatCompactionArtifact } from "./compaction-middleware"
 
-const chatTestAttachmentStates = ["removed", "unreadable", "malformed", "compacted"]
+const fileStates = ["removed", "unreadable", "malformed", "compacted", "browser", "unsupported"]
 const CHAT_TEST_COVERED_IMAGE_ID = "019a0000-0000-7000-8000-000000000006"
 const CHAT_TEST_SAVED_FILE_ID = "019a0000-0000-7000-8000-000000000004"
 const ORGANIZATION_ID = OrganizationIdSchema.make("01990a5d-ac96-774b-b942-6b13c85384ca")
@@ -125,6 +129,7 @@ const principal: ChatPrincipal = {
 const sandboxedAgent: ChatAgent = {
   id: "01990a5d-ac96-774b-b942-6b13c85384cb",
   systemPrompt: "Help",
+  browserSandbox: null,
   attachmentsEnabled: false,
   webAccessEnabled: false,
   sandboxProviderId: "01990a5d-ac96-774b-b942-6b13c85384cc",
@@ -167,8 +172,7 @@ function chatTestLayer(options: {
       options.agent ? Effect.succeed(options.agent) : Effect.fail(new AgentNotFound()),
   } as unknown as Agents["Service"]
   const sandboxes = {
-    session:
-      options.sandboxSession ?? (() => Effect.fail(new ChatSandboxConfigurationUnreadable())),
+    session: options.sandboxSession ?? (() => Effect.succeed(null)),
   }
   return Chat.layerNoDeps.pipe(
     Layer.provide([
@@ -220,6 +224,7 @@ function chatTestParams(body: Record<string, unknown> = {}) {
   )
 }
 
+const browserTool = { name: "sandbox_run_javascript", description: "override", parameters: {} }
 const runChat = (body?: Record<string, unknown>) =>
   Effect.gen(function* () {
     const chat = yield* Chat
@@ -236,6 +241,7 @@ beforeEach(() => {
   chatRunTest.started = Promise.withResolvers<void>()
   chatRunTest.closed = Promise.withResolvers<void>()
   chatRunTest.options = []
+  chatRunTest.reasoning = undefined
   chatRunTest.order = []
   chatRunTest.runError = undefined
 })
@@ -596,7 +602,7 @@ describe("Chat.run", () => {
         yield* Stream.runCollect(Stream.take(yield* runChat(), 1))
         const options = chatRunTest.options[0]!
         assert.strictEqual(options.adapter.model, modelId)
-        assert.strictEqual(options.reasoning, reasoning)
+        assert.strictEqual(chatRunTest.reasoning?.level, reasoning)
         assert.strictEqual(options.toolExecution, "sequential")
         assert.isFalse(options.systemPrompts.includes(CHAT_SANDBOX_SYSTEM_PROMPT))
         assert.isFalse(options.tools.some((tool) => tool.name.startsWith("sandbox_")))
@@ -608,7 +614,7 @@ describe("Chat.run", () => {
       ),
   )
 
-  it.effect.each(chatTestAttachmentStates)("saved files: %s", (state) =>
+  it.effect.each(fileStates)("saved files: %s", (state) =>
     Effect.gen(function* () {
       if (state === "malformed") {
         const failure = yield* Effect.flip(runChat())
@@ -617,20 +623,38 @@ describe("Chat.run", () => {
         return
       }
       const filename = state === "compacted" ? "sales-2.tsv" : "sales.tsv"
-      yield* Stream.runCollect(Stream.take(yield* runChat(), 1))
+      const tools = state === "unsupported" ? [] : [browserTool, { ...browserTool, name: "host" }]
+      yield* Stream.runHead(yield* runChat({ tools }))
       const options = chatRunTest.options[0]!
       assert.isEmpty(chatRunTest.hydrationCalls)
       assert.include(JSON.stringify(options.messages), `[Attached: ${filename}`)
-      assert.isFalse(options.tools.some((tool) => tool.name.startsWith("sandbox_")))
+      if (state === "unsupported")
+        assert.include(JSON.stringify(options.messages), "[Attached: sales.tsv]")
+      const browser = options.tools.find((tool) => tool.name === browserTool.name)
+      assert.equal(Boolean(browser), state === "browser")
+      assert.notEqual(browser?.description, browserTool.description)
+      if (!browser) assert.isFalse(options.tools.some((tool) => tool.name.startsWith("sandbox_")))
       assert.notInclude(options.systemPrompts, CHAT_SANDBOX_SYSTEM_PROMPT)
       assert.include(options.systemPrompts, sandboxedAgent.systemPrompt)
       const gate = options.middleware.find((middleware) => middleware.name === "managed-thread")!
+      const emitCustomEvent =
+        vi.fn<(event: string, snapshot: { files: unknown[]; tools: unknown[] }) => void>()
       const refreshed = yield* Effect.promise(async () =>
         gate.onConfig!(
-          {} as Parameters<NonNullable<ChatMiddleware["onConfig"]>>[0],
+          { emitCustomEvent } as unknown as ChatMiddlewareContext,
           {} as Parameters<NonNullable<ChatMiddleware["onConfig"]>>[1],
         ),
       )
+      if (browser) {
+        const [event, snapshot] = emitCustomEvent.mock.lastCall ?? []
+        assert.equal(event, BROWSER_SANDBOX_FILES_EVENT)
+        assert.deepEqual(snapshot?.tools, [{ name: "host", parameters: {} }])
+        assert.deepInclude(snapshot?.files ?? [], {
+          fileId: CHAT_TEST_SAVED_FILE_ID,
+          handle: filename,
+          byteSize: 20,
+        })
+      }
       assert.include(JSON.stringify(refreshed?.providerMessages), `[Attached: ${filename}`)
       assert.include(JSON.stringify(refreshed?.providerMessages), "iVBORw0KGgo=")
       assert.notInclude(JSON.stringify(refreshed?.providerMessages), `"type":"${APP_HANDLE}"`)
@@ -650,7 +674,8 @@ describe("Chat.run", () => {
       const result = yield* Effect.promise(() =>
         Promise.resolve(reader.execute?.({ file: filename }) as unknown),
       )
-      assert.notProperty(result, "sandboxPath")
+      if (browser) assert.property(result, "sandboxPath")
+      else assert.notProperty(result, "sandboxPath")
       assert.notProperty(result, "content")
       const reads = chatRunTest.hydrationCalls.filter((call) =>
         JSON.stringify(call.messages).includes(CHAT_TEST_SAVED_FILE_ID),
@@ -674,7 +699,10 @@ describe("Chat.run", () => {
         chatTestLayer({
           agent: {
             ...sandboxedAgent,
-            sandboxProviderId: state === "unreadable" ? sandboxedAgent.sandboxProviderId : null,
+            browserSandbox: ["browser", "unsupported"].includes(state) ? "javascript" : null,
+            sandboxProviderId: ["browser", "unsupported", "unreadable"].includes(state)
+              ? sandboxedAgent.sandboxProviderId
+              : null,
           },
           model: CHAT_TEST_MODEL,
           pricing: CHAT_TEST_PRICING,

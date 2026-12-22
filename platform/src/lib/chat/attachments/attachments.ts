@@ -1,13 +1,12 @@
 import { UuidV7Schema } from "@/lib/schemas"
 import { type ChatMiddleware, type ModelMessage, EventType } from "@tanstack/ai"
 import { Context, Effect, Layer, Predicate, Result, Schema } from "effect"
-import { createHash } from "node:crypto"
 import { and, eq, inArray, isNull, notExists, or } from "drizzle-orm"
 import { mapDatabaseErrors } from "@/db/lib/sqlstate.ts"
 import { Database } from "@/db/database.ts"
 import { chatFile } from "@/db/schema/chat.ts"
 import { fileObject } from "@/db/schema/files.ts"
-import { StoredFiles } from "@/lib/storage/stored-files.server.ts"
+import { fileSha256, StoredFiles } from "@/lib/storage/stored-files.server.ts"
 import { FilePreviews, filePreviewObjectKey } from "@/lib/storage/file-previews.server.ts"
 import { ObjectStorage } from "@/lib/storage/object-storage.server.ts"
 import {
@@ -46,7 +45,7 @@ type ContentShape = "agui" | "model"
 
 interface MediaEntry {
   type: "image" | "audio" | "video" | "document"
-  source: { type?: unknown; value?: unknown; mimeType?: unknown; byteSize?: unknown }
+  source: { type?: unknown; id?: unknown; value?: unknown; mimeType?: unknown; byteSize?: unknown }
   metadata?: unknown
 }
 
@@ -290,6 +289,10 @@ export function normalizeChatAttachments(
       handle,
       filename,
       mimeType,
+      byteSize: size,
+      ...(entry.source.type === APP_HANDLE && typeof entry.source.id === "string"
+        ? { fileId: entry.source.id }
+        : {}),
     }
     const file: ChatAttachmentSource = deferred
       ? { ...metadata, load: (signal) => deferred(signal).then((file) => ({ ...file, handle })) }
@@ -492,7 +495,6 @@ const storedSource = Schema.Struct({
   id: UuidV7Schema,
   mimeType: Schema.String,
 })
-const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 const ownedFiles = (scope: ChatFileScope) =>
   and(
     eq(chatFile.organizationId, scope.organizationId),
@@ -547,7 +549,7 @@ function inlineFile(part: JsonObject, limit: number) {
     throw new ChatThreadInvalid()
   const bytes = decodeAttachmentBytes(value)
   if (!bytes || bytes.length > limit) throw new ChatThreadInvalid()
-  return { bytes, mimeType, digest: sha256(bytes) }
+  return { bytes, mimeType, digest: fileSha256(bytes) }
 }
 
 export const identifyChatFiles = (parts: readonly JsonObject[]) =>

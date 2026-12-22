@@ -1,5 +1,6 @@
-import { and, eq, sql } from "drizzle-orm"
-import { Context, Effect, Layer, Schema } from "effect"
+import process from "node:process"
+import { and, eq, isNull, sql } from "drizzle-orm"
+import { Context, DateTime, Effect, Layer, Schema } from "effect"
 
 import { Database } from "@/db/database"
 import { deleteWithOptimisticLock, updateWithOptimisticLock } from "@/db/lib/optimistic-locking"
@@ -9,6 +10,7 @@ import {
   agentModel,
   AgentRowSchema,
   organizationConfiguration,
+  sandboxProvider,
 } from "@/db/schema/organizations"
 import { SandboxProviderIdSchema, SandboxProviderNameSchema } from "@/lib/sandboxes/schemas"
 import { getAvailableSandboxProviderIds } from "@/lib/sandboxes/availability.server"
@@ -55,13 +57,17 @@ export type AgentSandboxProvider = typeof AgentSandboxProviderSchema.Type & {
   readonly available: boolean
 }
 
+/** Browser execution takes no credentials or provider options. */
+export const agentBrowserSandboxJoin = and(
+  eq(sandboxProvider.organizationId, agent.organizationId),
+  eq(sandboxProvider.id, agent.sandboxProviderId),
+  eq(sandboxProvider.providerType, "browser-javascript"),
+  isNull(sandboxProvider.credentials),
+  eq(sandboxProvider.options, {}),
+)
+
 /** The agent policy a chat run reads before resolving its selected model. */
-export type ChatAgent = Readonly<
-  Pick<
-    typeof agent.$inferSelect,
-    "id" | "systemPrompt" | "attachmentsEnabled" | "webAccessEnabled" | "sandboxProviderId"
-  >
->
+export type ChatAgent = Readonly<Effect.Success<ReturnType<typeof Agents.Service.resolveForChat>>>
 
 const DefaultAgentConfigurationSchema = Schema.NullOr(
   Schema.Struct({ defaultAgentId: Schema.NullOr(UuidV7Schema) }),
@@ -340,8 +346,12 @@ export class Agents extends Context.Service<Agents>()("astralbeam/agents/Agents"
           attachmentsEnabled: agent.attachmentsEnabled,
           webAccessEnabled: agent.webAccessEnabled,
           sandboxProviderId: agent.sandboxProviderId,
+          browserSandbox: sql<
+            "javascript" | null
+          >`case when ${sandboxProvider.id} is not null then 'javascript' end`,
         })
         .from(agent)
+        .leftJoin(sandboxProvider, agentBrowserSandboxJoin)
       const [row] = yield* (
         id !== null
           ? query.where(and(eq(agent.id, id), eq(agent.organizationId, input.organizationId)))
@@ -390,6 +400,32 @@ export class Agents extends Context.Service<Agents>()("astralbeam/agents/Agents"
             .where(eq(agent.organizationId, input.organizationId))
             .orderBy(agent.createdAt, agent.id)
             .limit(1)
+          let browserProvider: { id: string } | undefined
+          if (!existing && process.env.DEFAULT_BROWSER_SANDBOX !== "false") {
+            const { organizationId } = input
+            const providerType = "browser-javascript"
+            const providers = yield* transaction.query.sandboxProvider.findMany({
+              columns: { id: true, name: true, providerType: true },
+              where: { organizationId },
+              orderBy: { createdAt: "asc", id: "asc" },
+            })
+            browserProvider = providers.find((provider) => provider.providerType === providerType)
+            if (!browserProvider) {
+              const names = new Set(providers.map(({ name }) => name.toLowerCase()))
+              let name = "Browser JavaScript"
+              for (let suffix = 2; names.has(name.toLowerCase()); suffix++)
+                name = `Browser JavaScript ${suffix}`
+              const lastTest = {
+                status: "configured",
+                testedAt: DateTime.formatIso(yield* DateTime.now),
+              } as const
+              const [created] = yield* transaction
+                .insert(sandboxProvider)
+                .values({ organizationId, name, providerType, options: {}, lastTest })
+                .returning({ id: sandboxProvider.id })
+              browserProvider = created
+            }
+          }
           const [selected] = existing
             ? [existing]
             : yield* transaction
@@ -398,6 +434,7 @@ export class Agents extends Context.Service<Agents>()("astralbeam/agents/Agents"
                   organizationId: input.organizationId,
                   name: defaultAgentName(input.organizationName),
                   systemPrompt: defaultAgentSystemPrompt(input.organizationName),
+                  sandboxProviderId: browserProvider?.id,
                 })
                 .returning({ id: agent.id })
           if (!existing && input.modelIds?.length)

@@ -6,8 +6,15 @@ import {
   type RunFinishedOutcome,
 } from "@tanstack/ai/client"
 import type { ChatRunInput } from "../api/generated/api.ts"
-import { chatTestToken, createTestSession, disposeTestSessions } from "./session-fixtures.ts"
+import {
+  chatTestToken,
+  createTestSession,
+  disposeTestSessions,
+  memoryStorage,
+} from "./session-fixtures.ts"
 import { createAstralBeamChat } from "./session.ts"
+import * as browserSandbox from "@astralbeam/sandbox/browser"
+import * as threads from "./threads.ts"
 
 const thread = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -90,6 +97,7 @@ function clientToolOutcome(options: {
 beforeEach(() => vi.stubGlobal("sessionStorage", undefined))
 afterEach(() => {
   disposeTestSessions()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -146,7 +154,7 @@ test("creates on first send, hides failed empty threads, and lists accepted titl
   const saved = { ...thread, title: "First message" }
   stubSessionFetch((input: string | URL, init?: RequestInit) => {
     const path = String(input)
-    if (path.endsWith("/chat/config"))
+    if (new URL(input).pathname.endsWith("/chat/config"))
       return sessionResponse({ capabilities: { attachments: true } })
     if (path.endsWith("/threads") && init?.method === "POST") {
       created++
@@ -219,7 +227,7 @@ test.each(["unchanged", "viewer", "deleted"] as const)("uncertain replay: %s", a
   stubSessionFetch((input: string | URL, init?: RequestInit) => {
     new Request(input, init)
     const path = String(input)
-    if (path.endsWith("/chat/config"))
+    if (new URL(input).pathname.endsWith("/chat/config"))
       return sessionResponse({ capabilities: { attachments: true } })
     if (path.includes("/messages?"))
       return sessionResponse({
@@ -358,7 +366,7 @@ test("reset before authentication resolves does not restore the previous convers
       return new Promise<Response>((resolve) => {
         resolveIdentity = resolve
       })
-    if (path.endsWith("/chat/config"))
+    if (new URL(input).pathname.endsWith("/chat/config"))
       return sessionResponse({ capabilities: { attachments: true } })
     historyReads.push(path)
     return sessionResponse(page())
@@ -545,6 +553,7 @@ test.each<
     "stop",
     "removed-tool",
     "changed-schema",
+    "mutated-declaration",
     "current-callback",
     "reject-validation",
     "throws-primitive",
@@ -794,15 +803,14 @@ test.each<
       }
       return sessionResponse({ capabilities: { attachments: true } })
     })
+    const tool = {
+      description: "Change data",
+      ...(validation ? { parameters } : {}),
+      execute,
+    }
     const chat = createTestSession({
       threadId: restart ? "new" : thread.id,
-      tools: {
-        change_data: {
-          description: "Change data",
-          ...(validation ? { parameters } : {}),
-          execute,
-        },
-      },
+      tools: { change_data: tool },
     })
     if (restart) {
       await vi.waitUntil(() => chat.getState().auth.status === "ready")
@@ -812,6 +820,7 @@ test.each<
     } else await vi.waitUntil(() => chat.getState().thread?.id === thread.id)
     const sending = chat.sendMessage("Change it")
     let mutationsBeforeValidation: number | undefined
+    let stoppedCallIds: readonly string[] | undefined
     if (validation) {
       await vi.waitUntil(() => parameters["~standard"].validate.mock.calls.length === 1)
       mutationsBeforeValidation = mutations
@@ -833,7 +842,10 @@ test.each<
         chat.start()
         await vi.waitUntil(() => chat.getState().auth.status === "ready")
       } else if (validation === "selection-reset") chat.reset()
-      else if (validation === "stop") chat.stop()
+      else if (validation === "stop") {
+        chat.stop()
+        stoppedCallIds = chat.getState().activeToolCallIds
+      } else if (validation === "mutated-declaration") tool.parameters = { ...parameters }
       else if (validation === "removed-tool") chat.updateOptions({ tools: {} })
       else if (validation === "changed-schema" || validation === "current-callback")
         chat.updateOptions({
@@ -872,6 +884,7 @@ test.each<
       await chat.reload()
     } else await sending
     expect(mutationsBeforeValidation).toBe(validation ? 0 : undefined)
+    expect(stoppedCallIds).toEqual(validation === "stop" ? [] : undefined)
     expect(execute).toHaveBeenCalledTimes(
       validation === "current-callback" ? 0 : expectedExecutions,
     )
@@ -1045,9 +1058,22 @@ test("server-side revocation interrupts generation and blocks subsequent sends",
   expect(sends).toBe(1)
 })
 
-test("a browser tool and widget can continue through consecutive committed turns", async () => {
+test("a restored send retries artifact publication on the original grant and continues into a widget turn", async () => {
+  vi.stubGlobal("document", new EventTarget())
+  vi.stubGlobal("Worker", vi.fn())
+  vi.stubGlobal("sessionStorage", memoryStorage())
   let phase = 0
-  const executed = vi.fn(() => ({ done: true }))
+  let available = true
+  vi.spyOn(threads, "readAttachmentData").mockResolvedValue(btoa("report"))
+  const readBytes = vi.fn().mockResolvedValue(new TextEncoder().encode("report"))
+  const handle = { fs: { readBytes }, destroy: () => Promise.resolve() }
+  const provider = browserSandbox.browserJavaScriptSandbox()
+  provider.create = vi.fn().mockResolvedValue(handle)
+  vi.spyOn(browserSandbox, "browserJavaScriptSandbox").mockReturnValue(provider)
+  const requests: ChatRunInput[] = []
+  const uploads: unknown[] = []
+  const receipt = { fileId: "published", byteSize: 6, mimeType: "text/plain" }
+  const publishInput = { path: "report.txt" }
   const rendered = vi.fn()
   const outputs: unknown[] = []
   const input = { widget: "card", props: {} }
@@ -1055,9 +1081,9 @@ test("a browser tool and widget can continue through consecutive committed turns
     id: `part-${index}`,
     type: "tool-call",
     toolCallId: "reused-call",
-    name: index === 1 ? "change_data" : "render_widget",
-    arguments: JSON.stringify(index === 1 ? {} : input),
-    input: index === 1 ? {} : input,
+    name: index === 1 ? "sandbox_publish_artifact" : "render_widget",
+    arguments: JSON.stringify(index === 1 ? publishInput : input),
+    input: index === 1 ? publishInput : input,
     state: "input-complete",
   })
   const stream = (index: number, runId: string) => {
@@ -1065,6 +1091,11 @@ test("a browser tool and widget can continue through consecutive committed turns
     const run = { threadId: thread.id, runId }
     const chunks = [
       { type: "RUN_STARTED", ...run },
+      {
+        type: "CUSTOM",
+        name: "astralbeam.browser_sandbox.files",
+        value: { runtime: "javascript", files: [], tools: [] },
+      },
       {
         type: "CUSTOM",
         name: "astralbeam_thread",
@@ -1151,16 +1182,24 @@ test("a browser tool and widget can continue through consecutive committed turns
                   response_target_id: `target-${phase}`,
                   tool_call_id: "reused-call",
                   target_tenant_user_id: "user",
-                  target_client_id: null,
+                  target_client_id: requests[0]?.forwardedProps.clientId,
                   execution_location: "browser",
                 },
               ]
             : [],
       })
+    if (path.endsWith("/chat/files") && typeof init?.body === "string") {
+      uploads.push(JSON.parse(init.body))
+      if (uploads.length === 1) throw new TypeError("Response lost after commit")
+      return sessionResponse(receipt)
+    }
     if (path.endsWith("/chat")) {
-      phase = 1
       if (typeof init?.body !== "string") throw new Error("Expected a chat request body")
-      return Promise.resolve(stream(phase, (JSON.parse(init.body) as ChatRunInput).runId))
+      const body = JSON.parse(init.body) as ChatRunInput
+      requests.push(body)
+      if (requests.length === 1) throw new TypeError("Connection lost before admission")
+      phase = 1
+      return Promise.resolve(stream(phase, body.runId))
     }
     if (path.endsWith("/tool-results")) {
       if (typeof init?.body !== "string") throw new Error("Expected a tool-result request body")
@@ -1168,32 +1207,53 @@ test("a browser tool and widget can continue through consecutive committed turns
       outputs.push(body)
       return Promise.resolve(stream(++phase, body.run_id ?? "server-generated-run"))
     }
-    return sessionResponse({ capabilities: { attachments: true } })
+    if (!available) throw new TypeError("Configuration unavailable")
+    return sessionResponse({ capabilities: { attachments: true, browserSandbox: "javascript" } })
   })
-  const chat = createTestSession({
-    threadId: thread.id,
-    tools: { change_data: { description: "Change", execute: executed } },
-    widgets: { card: { description: "Card" } },
-    onRenderWidget: rendered,
-  })
-  await vi.waitFor(() => expect(chat.getState().thread).toBeDefined())
-  await chat.sendMessage("Change and show")
-  expect(executed).toHaveBeenCalledTimes(1)
+  const open = () =>
+    createTestSession({
+      threadId: thread.id,
+      tools: { sandbox_run_javascript: { description: "Host override", execute: vi.fn() } },
+      widgets: { card: { description: "Card" } },
+      onRenderWidget: rendered,
+    })
+  const original = open()
+  await vi.waitFor(() => expect(original.getState().thread).toBeDefined())
+  await original.sendMessage("Publish the report and show the card")
+  original.dispose()
+  available = false
+  const chat = open()
+  await vi.waitFor(() => expect(chat.getState().submission?.phase).toBe("failed"))
+  await chat.retry()
+  expect(requests).toHaveLength(1)
+  available = true
+  await chat.retry()
+  const { tools, forwardedProps } = requests[0]!
+  expect(requests[1]).toMatchObject({ tools, forwardedProps })
+  expect(tools).toContainEqual(expect.objectContaining({ name: "sandbox_run_javascript" }))
+  expect(tools).toContainEqual(expect.objectContaining({ name: "sandbox_publish_artifact" }))
+  expect(tools).not.toContainEqual(expect.objectContaining({ description: "Host override" }))
+  const source = {
+    source_message_id: "assistant-1",
+    source_part_id: "part-1",
+    response_target_id: "target-1",
+  }
+  const grant = { ...source, thread_id: thread.id, client_id: forwardedProps.clientId }
+  const upload = { type: "artifact", grant, data: btoa("report") }
+  expect(uploads).toEqual([upload, upload])
+  expect(readBytes).toHaveBeenCalledOnce()
   expect(rendered).toHaveBeenCalledTimes(1)
-  expect(outputs).toEqual([
-    expect.objectContaining({
-      results: [
-        expect.objectContaining({ source_message_id: "assistant-1", output: { done: true } }),
-      ],
-    }),
-    expect.objectContaining({
-      results: [
-        expect.objectContaining({
-          source_message_id: "assistant-2",
-          output: { widget: "card", rendered: true },
-        }),
-      ],
-    }),
+  const report = {
+    path: "/workspace/report.txt",
+    relativePath: "report.txt",
+    fileId: receipt.fileId,
+    size: receipt.byteSize,
+    mimeType: receipt.mimeType,
+  }
+  const widget = { widget: "card", rendered: true }
+  expect(outputs).toMatchObject([
+    { results: [{ ...source, output: report }] },
+    { results: [{ source_message_id: "assistant-2", output: widget }] },
   ])
   expect(chat.getState().error).toBeUndefined()
   expect(chat.getState().pendingInteractions).toEqual([])
@@ -1474,13 +1534,30 @@ test("failed native hydration blocks sends until a successful reload", async () 
 })
 
 test("saved threads use their bound agent capabilities and reset uses the configured agent", async () => {
+  vi.stubGlobal("document", new EventTarget())
+  vi.stubGlobal("Worker", vi.fn())
+  let available = true
+  const preview = vi.fn()
+  const submitted = vi.fn()
   const agents: Array<string | null> = []
-  stubSessionFetch((input: string | URL) => {
+  stubSessionFetch((input: string | URL, init?: RequestInit) => {
     const url = new URL(input)
     if (url.pathname.endsWith("/config")) {
+      if (!available) return sessionResponse({}, { status: 503 })
       const agent = url.searchParams.get("agentId")
       agents.push(agent)
-      return sessionResponse({ capabilities: { attachments: agent !== "saved-agent" } })
+      const saved = agent === "saved-agent"
+      return sessionResponse({
+        capabilities: { attachments: !saved, browserSandbox: saved ? "javascript" : null },
+      })
+    }
+    if (url.pathname.endsWith("/chat") && typeof init?.body === "string") {
+      submitted((JSON.parse(init.body) as ChatRunInput).tools)
+      return sessionResponse({}, { status: 400 })
+    }
+    if (url.pathname.endsWith("/files")) {
+      preview(url.searchParams.get("delivery"))
+      return sessionResponse({})
     }
     if (url.pathname.endsWith("/messages"))
       return sessionResponse({ ...page(), thread: { ...thread, agent_id: "saved-agent" } })
@@ -1492,8 +1569,18 @@ test("saved threads use their bound agent capabilities and reset uses the config
   })
   await vi.waitFor(() => expect(chat.getState().capabilities.attachments).toBe(false))
   expect(agents.at(-1)).toBe("saved-agent")
+  available = false
+  expect(await chat.sendMessage("Analyze locally")).toMatchObject({ phase: "refused" })
+  expect(submitted).toHaveBeenCalledExactlyOnceWith(
+    expect.not.arrayContaining([expect.objectContaining({ name: "sandbox_run_javascript" })]),
+  )
+  expect(chat.getState().capabilities.browserSandbox).toBeNull()
+  available = true
   chat.updateOptions({ agentId: "new-default" })
   await vi.waitFor(() => expect(agents.filter((agent) => agent === "saved-agent")).toHaveLength(2))
+  await vi.waitFor(() => expect(chat.getState().capabilities.browserSandbox).toBe("javascript"))
+  await chat.getThreadAttachment({ threadId: thread.id, fileId: "image" }, { preview: true })
+  expect(preview).toHaveBeenCalledExactlyOnceWith(null)
   chat.reset()
   await vi.waitFor(() => expect(chat.getState().capabilities.attachments).toBe(true))
   expect(agents.at(-1)).toBe("new-default")

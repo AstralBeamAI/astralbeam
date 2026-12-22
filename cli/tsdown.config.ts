@@ -5,6 +5,8 @@ export default defineConfig({
   entry: { astralbeam: "src/main.ts" },
   platform: "node",
   target: "node22",
+  // Exclude the SDK’s browser-only WASM runtime from the CLI.
+  define: { document: "undefined" },
   // package.json declares "type": "module", so .js is ESM. https://tsdown.dev/options/output-format
   fixedExtension: false,
   deps: { alwaysBundle: [/./] },
