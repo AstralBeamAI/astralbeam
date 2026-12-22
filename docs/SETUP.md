@@ -67,7 +67,7 @@ For one project, use `bun run --cwd <project> <task>` or a root alias such as `b
 
 #### TypeScript and Effect tooling
 
-Type checking uses the compiler bundled with `@effect/tsgo`, and lint tasks use its patched Oxlint and type-aware backend. The root install hook reapplies the Oxlint patch so the editor and project tasks use the same rules. The full recommended Effect preset is enabled, with stability notices excluded while the required PostgreSQL, cluster, workflow, and telemetry APIs remain unstable.
+Oxlint uses the Effect-patched Rust TypeScript backend (`tsrs`) for type-aware linting, including Platform's `--type-check` step. The root install hook patches Oxlint and tsrs so direct Oxlint runs also pick up the Effect rules. Keep the Oxlint and tsrs versions within the [compatibility table for the pinned Effect tooling](https://github.com/Effect-TS/tsgo/blob/9c964e344bc3a794405b83fbc1cc595c428fa7f3/README.md#supported-package-versions). The full recommended Effect preset is enabled, with stability notices excluded while the required PostgreSQL, cluster, workflow, and telemetry APIs remain unstable.
 
 Install the recommended TypeScript 7 editor extension and select the workspace version when prompted. The workspace setting points to `scripts/tsgo/tsc`, which launches the Effect compiler through Bun without a separate native TypeScript installation. Effect diagnostics come from Oxlint to avoid duplicate editor messages.
 

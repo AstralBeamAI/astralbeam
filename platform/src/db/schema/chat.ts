@@ -62,6 +62,7 @@ const boundedChatJson = Schema.makeFilter(
 const ChatMessageMetadataSchema = Schema.Struct({
   version: Schema.Literal(1),
   tools: Schema.optional(Schema.Array(Schema.JsonObject)),
+  quickReplies: Schema.optionalKey(Schema.Literal(true)),
   modelMessages: Schema.optional(Schema.Array(Schema.JsonObject)),
   invocationId: Schema.optional(Schema.String),
   provenance: Schema.optional(

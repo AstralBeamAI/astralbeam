@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Keep build tools out of the runtime: https://docs.docker.com/build/building/multi-stage/
-FROM oven/bun:1.4.4 AS build
+FROM oven/bun:1.4.5 AS build
 
 WORKDIR /app
 # Source edits reuse dependency installation: https://docs.docker.com/build/cache/optimize/#order-your-layers
@@ -17,6 +17,8 @@ RUN bun run --cwd sdk build && bun run --cwd platform build
 
 FROM debian:bookworm-slim
 
+# Refresh security packages when the release source changes.
+ARG SOURCE_VERSION
 # Update and clean APT in one layer: https://docs.docker.com/build/building/best-practices/#apt-get
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \

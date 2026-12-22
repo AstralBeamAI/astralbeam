@@ -30,18 +30,22 @@
     "build": "bun run build:sdk && bun run build:platform && bun run build:website && bun run build:cli && bun run build:todos && bun run build:linearity",
     "release": "scripts/release.sh",
     "release:minimal": "gh workflow run release.yml --ref main -f minimal=true",
-    "prepare": "bun run --cwd platform effect-tsgo patch --no-typescript --oxlint"
+    "prepare": "bun run --cwd platform effect-tsgo patch --no-typescript --oxlint --tsrs"
   },
   "devDependencies": {
-    "@effect/tsgo": "0.70.0",
-    "@types/bun": "1.4.4",
-    "oxfmt": "0.73.0"
+    "@effect/tsgo": "0.74.4",
+    "@types/bun": "1.4.5",
+    "oxfmt": "0.73.0",
+    "tsrs": "7.1.0-beta.tsrs8"
   },
   "overrides": {
+    "@better-auth/agent-auth": {
+      "better-call": "1.4.6"
+    },
     "@opentelemetry/api": "^1.9.1 <1.10.0",
     "@opentelemetry/resources@^2": "^2.12.1",
     "@tanstack/ai-sandbox-daytona": {
-      "@daytona/sdk": "^0.227.3"
+      "@daytona/sdk": "^0.234.3"
     },
     "@tanstack/ai-sandbox-docker": {
       "dockerode": "^5.0.1"
@@ -52,13 +56,17 @@
     "@vercel/oidc": {
       "@vercel/cli-config": "^0.3.6"
     },
-    "minimatch@^10": "^11.0.8",
-    "seroval-plugins@^1": "^1.8.0",
-    "seroval@^1": "^1.8.1",
-    "undici@^7": "^7.30.2",
-    "undici@^8": "^8.12.4"
+    "e2b": {
+      "tar": "^8.1.7"
+    },
+    "minimatch@^10": "^11.0.12",
+    "seroval-plugins@^1": "^1.9.0",
+    "seroval@^1": "^1.9.1",
+    "undici@^7": "^7.30.5",
+    "undici@^8": "^8.14.1",
+    "ws@^8": "^8.23.2"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.4.5",
   "patchedDependencies": {
     "nitro@3.0.261103-rc": "patches/nitro@3.0.261103-rc.patch",
     "@tanstack/ai-compaction@1.1.0": "patches/@tanstack%2Fai-compaction@1.1.0.patch"

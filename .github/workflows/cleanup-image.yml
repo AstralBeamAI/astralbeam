@@ -51,14 +51,14 @@ jobs:
         env:
           IMAGE_SIGNED: ${{ inputs.signed }}
         # Use the verification commands emitted by the pinned Docker builder.
-        # https://github.com/docker/github-builder/blob/a31d2311da4d55e21b978c1c52bab82ba97d51ee/.github/workflows/build.yml#L179
+        # https://github.com/docker/github-builder/blob/484676bccc2a2e573625b1b506d935e1224ee334/.github/workflows/build.yml#L198
         run: |
           test "$IMAGE_SIGNED" = true
           test -n "$VERIFY_COMMANDS"
           bash -euo pipefail -c "$VERIFY_COMMANDS"
 
       - name: Remove unreferenced build indexes
-        uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1.2.2
+        uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           token: ${{ github.token }}
           package: ${{ inputs.package }}

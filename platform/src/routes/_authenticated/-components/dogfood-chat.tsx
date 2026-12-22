@@ -41,6 +41,25 @@ import { OrganizationDirectory } from "@/routes/_authenticated/$orgSlug/-compone
 
 const emptyToolParameters = { type: "object", properties: {}, additionalProperties: false } as const
 
+const integrationStarters = [
+  {
+    label: "Connect my app",
+    text: "Walk me through connecting my app to AstralBeam with the SDK and a server token endpoint.",
+  },
+  {
+    label: "Show integration checklist",
+    text: "Show me the current integration checklist and explain what I still need to complete.",
+  },
+] as const
+
+const configurationStarters = [
+  ...integrationStarters,
+  {
+    label: "Check my agent setup",
+    text: "Help me check my agent's model configuration and explain how to verify that it can respond.",
+  },
+] as const
+
 const dogfoodChatRoute = getRouteApi("/_authenticated")
 
 // The index and its Markdown load on the first lookup, keeping them out of the dashboard bundle.
@@ -370,7 +389,10 @@ function DogfoodChatPanel({
             </div>
           }
           emptyHeadline="What would you like to set up?"
-          emptyDescription="Try asking how to connect your app, configure an agent, or find a conversation."
+          conversationStarters={
+            permissions.readConfiguration ? configurationStarters : integrationStarters
+          }
+          emptyDescription="Ask about integrating your app or finding a conversation."
           title={ASSISTANT_NAME}
           theme={widgetDashboardTheme}
           tools={tools}

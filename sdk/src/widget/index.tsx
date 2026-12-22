@@ -30,7 +30,12 @@ export function renderChat(
   const disposeHostStyle = bridgeHostStyle(shadowRoot, () => createDebugLogger(live.debug))
   const root = createRoot(container)
   let streamCallbacks = createDebugCallbacks(createDebugLogger(options.debug))
-  const ownedChat = options.chat ? undefined : createAstralBeamChat({ ...options, streamCallbacks })
+  const sessionOptions = (options: MountAstralBeamChatOptions) => ({
+    ...options,
+    quickReplies: options.quickReplies !== false,
+    streamCallbacks,
+  })
+  const ownedChat = options.chat ? undefined : createAstralBeamChat(sessionOptions(options))
   // The mount target (an HTMLElement per mountAstralBeamChat) hosts the slotted widget renders.
   const render = (nextOptions: MountAstralBeamChatOptions) => {
     if (live.customCss !== nextOptions.customCss) {
@@ -39,7 +44,7 @@ export function renderChat(
     if (live.debug !== nextOptions.debug)
       streamCallbacks = createDebugCallbacks(createDebugLogger(nextOptions.debug))
     live = nextOptions
-    ownedChat?.updateOptions({ ...nextOptions, streamCallbacks })
+    ownedChat?.updateOptions(sessionOptions(nextOptions))
     root.render(
       <TooltipProvider delay={400}>
         <ChatWidget

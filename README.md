@@ -1,6 +1,6 @@
 # AstralBeam
 
-[![npm](https://img.shields.io/npm/v/@astralbeam/sdk)](https://www.npmjs.com/package/@astralbeam/sdk) [![License: MIT and AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2B%20AGPL--3.0-blue)](#licensing) [![Discord](https://img.shields.io/badge/Discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/suehFycUvW)
+[![npm](https://img.shields.io/npm/v/@astralbeam/sdk)](https://www.npmjs.com/package/@astralbeam/sdk) [![License: MIT and AGPL-3.0](https://img.shields.io/badge/license-MIT%20%2B%20AGPL--3.0-blue)](#licensing)
 
 Website: https://astralbeam.ai · Docs: https://astralbeam.ai/docs
 

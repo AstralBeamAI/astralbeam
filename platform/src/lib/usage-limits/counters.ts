@@ -1,4 +1,4 @@
-import { and, eq, isNull, or, sql, type SQL } from "drizzle-orm"
+import { and, eq, gt, isNull, or, sql, type SQL } from "drizzle-orm"
 
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
 import type { ChatThreadScope } from "@/lib/chat/threads/schemas"
@@ -59,7 +59,7 @@ export function usageCountersWhere(
 
 /** Adds to a window still open at `now`, or starts a new one holding only this usage. */
 export function usageCounterIncrement(now: Date) {
-  const live = sql`${usageLimitCounter.windowEndsAt} > ${now.toISOString()}::timestamptz`
+  const live = gt(usageLimitCounter.windowEndsAt, now)
   return {
     windowEndsAt: sql`case when ${live} then ${usageLimitCounter.windowEndsAt} else excluded.window_ends_at end`,
     tokens: sql`case when ${live} then ${usageLimitCounter.tokens} + excluded.tokens else excluded.tokens end`,

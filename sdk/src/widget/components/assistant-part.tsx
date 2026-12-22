@@ -7,6 +7,7 @@ import { Spinner } from "@/widget/components/ui/spinner"
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@/widget/components/ui/trace"
 import type { WidgetDefinition } from "../../lib/types.ts"
 import { ASK_QUESTIONNAIRE_TOOL, RENDER_WIDGET_TOOL } from "../../core/protocol.ts"
+import { isQuickReplyToolPart } from "../../core/quick-replies.ts"
 import { isSandboxTool } from "../../core/sandbox.ts"
 import type { RenderWidgetInput } from "../../core/types.ts"
 import type { ChatToolCallPart } from "../../core/threads.ts"
@@ -114,7 +115,7 @@ function ToolCallDisclosure({
     >
       <div className="flex min-w-0 flex-col gap-2">
         <HighlightedCode title="Input" language="json" wrap>
-          {formatToolJson(part.input) || "\u2014"}
+          {(isQuickReplyToolPart(part) ? part.arguments : formatToolJson(part.input)) || "\u2014"}
         </HighlightedCode>
         <HighlightedCode title="Output" language="json" wrap>
           {settled

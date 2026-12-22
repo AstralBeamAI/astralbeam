@@ -64,6 +64,46 @@ test.beforeEach(async ({ context }) => {
   )
 })
 
+test.describe("quick replies", () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test("a starter previews and fills an editable draft with its files", async ({ chat, page }) => {
+    let sends = 0
+    await page.route("**/api/v1/chat", (route) => {
+      sends++
+      return route.abort()
+    })
+    await chat.selectConversation(thread.title)
+    await chat.attach(note)
+    await expect(chat.sendButton()).toBeEnabled()
+    const choice = chat.quickReply("Review my tasks")
+    const text = "Show me my open tasks and their current status."
+    await expect(choice).toHaveAccessibleDescription(text)
+    await choice.hover()
+    await expect(chat.replyPreview).toHaveText(text)
+    await expect(chat.replyPreview).toBeInViewport({ ratio: 1 })
+    await choice.focus()
+    await page.keyboard.down("Enter")
+    await expect(chat.composer()).toBeFocused()
+    await page.keyboard.down("Enter")
+    await page.keyboard.up("Enter")
+    await page.keyboard.type(" Then suggest priorities.")
+    await page.reload()
+    await expect(chat.composer()).toHaveValue(`${text} Then suggest priorities.`)
+    await expect(chat.attachmentChip(note.name)).toBeVisible()
+    await chat.composer().fill("")
+    await expect(choice).toBeVisible()
+    expect((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await choice.tap()
+    await expect(chat.composer()).toBeFocused()
+    await expect(chat.composer()).toHaveValue(text)
+    await chat.composer().press("ControlOrMeta+a")
+    await chat.composer().press("Backspace")
+    await expect(choice).toBeVisible()
+    expect(sends).toBe(0)
+  })
+})
+
 test("reviewing a rejected file reveals and focuses its removal action", async ({ page }) => {
   await todosPage(page).open()
   const chat = chatWidget(page)
@@ -131,6 +171,10 @@ test("stale tabs preserve newer files and cannot restore accepted files", async 
   await otherChat.waitForReady()
   await otherChat.selectConversation(thread.title)
   await expect(otherChat.attachmentChip(note.name)).toBeVisible()
+  await otherChat.composer().fill("Keep the newer draft")
+  await chat.quickReply("Review my tasks").click()
+  await expect(chat.composer()).toHaveValue("Keep the newer draft")
+  await expect(chat.composer()).toBeFocused()
 
   const later = { ...note, name: "later.txt" }
   await Promise.all([chat.attach(image), otherChat.attach(later)])

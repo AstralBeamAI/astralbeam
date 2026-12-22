@@ -1,6 +1,6 @@
 {
   "type": "diff",
-  "version": "9",
+  "version": "10",
   "dialect": "postgres",
   "id": "0183fddd-426f-44fa-9670-3fc9cd3249cc",
   "prevIds": [
@@ -72,7 +72,6 @@
         "where": "\"role\" = 'assistant'",
         "with": "",
         "method": "btree",
-        "concurrently": false,
         "entityType": "indexes"
       }
     }

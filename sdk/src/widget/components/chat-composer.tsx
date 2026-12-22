@@ -5,7 +5,7 @@ import {
   PaperclipIcon,
   StopIcon,
 } from "@phosphor-icons/react"
-import { useId, useRef, useState } from "react"
+import { type Ref, useId, useRef, useState } from "react"
 import { Alert, AlertAction, AlertDescription } from "@/widget/components/ui/alert"
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "@/widget/components/ui/input-group"
 import { attachmentAcceptAttribute } from "../lib/attachments.ts"
@@ -17,6 +17,7 @@ import { ComposerAttachments } from "./composer-attachments.tsx"
 import { TooltipButton } from "./tooltip-button.tsx"
 
 interface ChatComposerProps {
+  inputRef?: Ref<HTMLTextAreaElement>
   /** Widget title, used in the input's placeholder ("Message <title>…"). */
   title: string
   /** Name of the host's composer-actions slot; when set, extra host controls project into the row. */
@@ -45,6 +46,7 @@ interface ChatComposerProps {
 }
 
 export function ChatComposer({
+  inputRef,
   title,
   actionsSlot,
   draft,
@@ -191,6 +193,8 @@ export function ChatComposer({
           </InputGroupAddon>
         )}
         <InputGroupTextarea
+          ref={inputRef}
+          dir="auto"
           aria-label="Message"
           aria-describedby={shortcutId}
           className="max-h-24 min-h-8 py-1.5 any-pointer-coarse:text-base"
@@ -216,7 +220,7 @@ export function ChatComposer({
             if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
             if (event.key === "Enter" && !event.shiftKey) {
               event.preventDefault()
-              if (!sendDisabled) onSend()
+              if (!event.repeat && !sendDisabled) onSend()
             }
           }}
         />

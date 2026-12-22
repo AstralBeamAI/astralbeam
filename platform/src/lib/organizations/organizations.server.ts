@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gt, isNull, like, or, sql } from "drizzle-orm"
+import { and, asc, eq, gt, isNull, like, or, sql } from "drizzle-orm"
 import { Context, Effect, Layer, Schema } from "effect"
 
 import { Database } from "@/db/database"
@@ -160,18 +160,15 @@ export class Organizations extends Context.Service<
         input: Parameters<typeof Organizations.Service.usableApiKeyCount>[0],
       ) {
         if (!input.permissions.readApiKey) return null
-        const [row] = yield* db
-          .select({ value: count() })
-          .from(apiKey)
-          .where(
-            and(
-              eq(apiKey.organizationId, input.organizationId),
-              eq(apiKey.configId, ORGANIZATION_API_KEY_CONFIG_ID),
-              eq(apiKey.enabled, true),
-              or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, sql`now()`)),
-            ),
-          )
-        return row?.value ?? 0
+        return yield* db.$count(
+          apiKey,
+          and(
+            eq(apiKey.organizationId, input.organizationId),
+            eq(apiKey.configId, ORGANIZATION_API_KEY_CONFIG_ID),
+            eq(apiKey.enabled, true),
+            or(isNull(apiKey.expiresAt), gt(apiKey.expiresAt, sql`now()`)),
+          ),
+        )
       }, Effect.orDie)
 
       // Durable cache rows without TTL, one per marked step, so concurrent toggles never conflict.

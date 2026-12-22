@@ -55,9 +55,7 @@ export const test = base.extend<Fixtures>({
     await provide(page)
     expect(errors, "Unexpected browser errors").toEqual([])
   },
-  baseline: async ({ page }, provide) => {
-    // Depends on `page` only because Playwright requires a destructured first argument.
-    void page
+  baseline: async ({ page: _page }, provide) => {
     await provide(readBaseline())
   },
   agents: async ({ page }, provide) => await provide(agentsPage(page)),

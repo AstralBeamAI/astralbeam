@@ -249,6 +249,11 @@ export function useComposerDraft({
     }
   }
 
+  const setText = (text: string) => {
+    storedThreadDraft(apiUrl, identity, threadId, text)
+    edit(threadId, (value) => ({ ...value, text }))
+  }
+
   return {
     identity,
     text: draft.text,
@@ -257,9 +262,17 @@ export function useComposerDraft({
     /** Attachment changes are still being written to storage. */
     saving: draft.attachments !== draft.settledAttachments,
     storageError: draft.storageError,
-    setText: (text: string) => {
-      storedThreadDraft(apiUrl, identity, threadId, text)
-      edit(threadId, (value) => ({ ...value, text }))
+    setText,
+    fillEmptyDraft: (text: string) => {
+      if (draft.text) return false
+      // Another tab can edit this saved conversation after our draft was loaded.
+      const stored = storedThreadDraft(apiUrl, identity, threadId)
+      if (stored) {
+        edit(threadId, (value) => ({ ...value, text: stored }))
+        return false
+      }
+      setText(text)
+      return true
     },
     updateAttachments: (update: (attachments: DraftAttachment[]) => DraftAttachment[]) =>
       edit(threadId, (value) => ({ ...value, attachments: update(value.attachments) })),

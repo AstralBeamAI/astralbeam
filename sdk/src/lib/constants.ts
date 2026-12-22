@@ -17,6 +17,18 @@ export const DEFAULT_API_URL = "https://astralbeam.ai/api"
 /** Host endpoint that mints chat JWTs when the mount options give none. */
 export const DEFAULT_CHAT_AUTH_TOKEN_URL = "/api/astralbeam/token"
 
+/** Mount options owned by the session when a host supplies its own chat. */
+export const CHAT_SESSION_OPTION_KEYS = [
+  "agentId",
+  "threadId",
+  "placementKey",
+  "quickReplies",
+  "apiUrl",
+  "fetchAstralBeamToken",
+  "tools",
+  "debug",
+] as const
+
 /** Color scheme used when the mount options and the React prop give none. */
 export const DEFAULT_COLOR_SCHEME = "system"
 

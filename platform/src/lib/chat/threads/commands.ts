@@ -31,6 +31,7 @@ import {
 } from "./schemas"
 
 const managedChatOptions = Schema.Struct({
+  quickReplies: Schema.optionalKey(Schema.Boolean),
   clientId: ApiUuidSchema,
   clientMessageId: Schema.optionalKey(ApiUuidSchema),
   agentId: Schema.optionalKey(Schema.String),
@@ -95,6 +96,7 @@ const chatAdmissionOperation = {
     id: UuidV7Schema,
     parts: Schema.Array(Schema.JsonObject),
     tools: Schema.Array(Schema.JsonObject),
+    quickReplies: Schema.optionalKey(Schema.Literal(true)),
     clientId: ApiUuidSchema,
     agentId: Schema.optionalKey(Schema.String),
   }),
@@ -182,7 +184,9 @@ export const prepareManagedChat = Effect.fn("prepareManagedChat")(function* (inp
   }
   const thread = yield* threads.get({ scope, id })
   let admission: ChatAdmission | undefined
+  const presentation = options.quickReplies ? { quickReplies: true as const } : {}
   const parameters = {
+    ...presentation,
     id,
     parts: yield* identifyChatFiles(parts),
     tools,
@@ -240,6 +244,7 @@ export const prepareManagedChat = Effect.fn("prepareManagedChat")(function* (inp
         cache: newUploads,
         payload: {
           version: 1,
+          ...presentation,
           parts: parts.map((part) => ({ ...part, id: SecureRandom.uuidV7Unsafe() })),
           tools,
           provenance: {
@@ -431,6 +436,7 @@ export const managedChatRunParams = Effect.fn("managedChatRunParams")(function* 
     forwardedProps: {
       agentId: `agent_${claim.scope.organizationId}_${admission.thread.agentId}`,
       debug: params?.forwardedProps?.debug,
+      quickReplies: admission.inputMessage.payload.quickReplies,
     },
   } satisfies ChatParams
 })

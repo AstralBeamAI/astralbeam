@@ -34,6 +34,8 @@ export interface SavedMessageMetadata {
   state: "draft" | "complete" | "interrupted"
   authorTenantUserId: string | null
   clientMessageId?: string | undefined
+  turnMessageId: string | null
+  turnState: ChatHistoryPageEncodedMessagesItem["turn_state"]
 }
 
 /** Application identities extend TanStack's tool part without replacing its provider identity. */
@@ -44,6 +46,7 @@ export type ChatToolCallPart = Extract<UIMessage["parts"][number], { type: "tool
   responseTargetId?: string
   widgetRenderId?: string
   savedToolTitle?: string
+  metadata?: { astralbeamQuickReply?: boolean }
   resultOutcome?: "succeeded" | "failed" | "skipped" | "unknown"
 }
 
@@ -228,6 +231,8 @@ export function projectThreadMessages(
           state: message.state,
           authorTenantUserId: message.author_tenant_user_id,
           clientMessageId: message.client_message_id,
+          turnMessageId: message.turn_message_id,
+          turnState: message.turn_state,
         } satisfies SavedMessageMetadata,
       },
     })

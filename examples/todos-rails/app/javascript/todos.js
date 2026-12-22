@@ -74,6 +74,10 @@ const chat = mountAstralBeamChat(document.getElementById("astralbeam-chat"), {
   // Absent falls back to the organization's default agent.
   agentId: app.dataset.agentId,
   title: "Todos assistant",
+  conversationStarters: [
+    { label: "Review my tasks", text: "Show me my open tasks and their current status." },
+    { label: "Plan my next tasks", text: "Ask me about my next goal and help me break it into tasks." }
+  ],
   fetchAstralBeamToken: tokenRequest(),
   sandboxPanel: true,
   tools: {

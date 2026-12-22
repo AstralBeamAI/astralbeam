@@ -13044,6 +13044,33 @@
                     }
                   ]
                 },
+                "turn_message_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "turn_state": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "running",
+                        "waiting",
+                        "completed",
+                        "interrupted"
+                      ]
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
                 "parts": {
                   "type": "array",
                   "items": {
@@ -13108,6 +13135,8 @@
                 "role",
                 "state",
                 "parent_message_id",
+                "turn_message_id",
+                "turn_state",
                 "parts",
                 "author_tenant_user_id",
                 "source_assistant_message_id",
@@ -13573,6 +13602,9 @@
               "clientId": {
                 "type": "string",
                 "format": "uuid"
+              },
+              "quickReplies": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -13599,7 +13631,7 @@
           "forwardedProps"
         ],
         "additionalProperties": false,
-        "description": "AG-UI RunAgentInput, validated by TanStack AI. Use the saved conversation UUID as threadId, send exactly one new user message and set forwardedProps.clientId. The server appends to the current history path, loads saved context, and uses the conversation's selected agent. Replacement history, resume entries, and systemPrompt are rejected. forwardedProps.debug is development-only. Maximum request size: 32 MiB.",
+        "description": "AG-UI RunAgentInput, validated by TanStack AI. Use the saved conversation UUID as threadId, send exactly one new user message and set forwardedProps.clientId. The server appends to the current history path, loads saved context, and uses the conversation's selected agent. Replacement history, resume entries, and systemPrompt are rejected. Set forwardedProps.quickReplies to true to allow optional draft suggestions for this turn. forwardedProps.debug is development-only. Maximum request size: 32 MiB.",
         "examples": [
           {
             "threadId": "019a0000-0000-7000-8000-000000000004",
@@ -13811,6 +13843,33 @@
               }
             ]
           },
+          "turn_message_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "turn_state": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "running",
+                  "waiting",
+                  "completed",
+                  "interrupted"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "parts": {
             "type": "array",
             "items": {
@@ -13875,6 +13934,8 @@
           "role",
           "state",
           "parent_message_id",
+          "turn_message_id",
+          "turn_state",
           "parts",
           "author_tenant_user_id",
           "source_assistant_message_id",

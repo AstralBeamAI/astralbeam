@@ -1020,35 +1020,6 @@ h1 {
   min-height: 0;
   width: 350px;
 }
-.astro-welcome {
-  padding: 32px 22px 14px;
-  color: #6d6478;
-}
-.prompt-examples > span {
-  font-size: 10px;
-  color: #606474;
-}
-.prompt-examples > div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 14px 0;
-  border-bottom: 1px solid #eeebf3;
-  color: #606474;
-}
-.prompt-examples > div p {
-  flex: 1;
-  font-size: 12px;
-  color: #606474;
-  line-height: 1.6;
-}
-.astro-welcome > small {
-  display: block;
-  font-size: 10px;
-  margin-top: 19px;
-  color: #606474;
-  line-height: 1.7;
-}
 .astro-issue-card {
   padding: 13px;
   border: 1px solid #e3ddec;

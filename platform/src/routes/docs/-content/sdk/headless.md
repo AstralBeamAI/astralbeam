@@ -72,6 +72,10 @@ Import transcript helpers from `@astralbeam/sdk/core`:
 - `isSettledToolCall`, `lastPartInProgress`, `hasPendingToolRun` for busy states.
 - Protocol names (`RENDER_WIDGET_TOOL`, `ASK_QUESTIONNAIRE_TOOL`, sandbox tool names) for custom renderers.
 
+## Quick replies
+
+Set `quickReplies: true` on the session. A shared styled view renders the choices automatically. In a custom view, use `chat.getState().quickReplies` to render `replies` below `messageId`, using a button such as shadcn/ui’s [Suggestion](https://ui.shadcn.com/docs/ai-elements/base/suggestion). On selection, check that the set and empty draft are still current, then fill and focus the composer. The core export `isQuickReplyToolPart(part)` identifies internal suggestion calls, even when a host tool uses the same name.
+
 ## Saved conversation controls
 
 Open a saved conversation the current user can access:

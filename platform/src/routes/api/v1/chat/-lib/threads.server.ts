@@ -98,6 +98,8 @@ export const chatMessageRecord = Schema.Struct({
   role: Schema.Literals(["user", "assistant", "tool"]),
   state: Schema.Literals(["draft", "complete", "interrupted"]),
   parentMessageId: Schema.NullOr(UuidV7Schema),
+  turnMessageId: Schema.NullOr(UuidV7Schema),
+  turnState: Schema.NullOr(Schema.Literals(["running", "waiting", "completed", "interrupted"])),
   parts: Schema.Array(Schema.JsonObject),
   authorTenantUserId: Schema.NullOr(UuidV7Schema),
   clientMessageId: Schema.optionalKey(ApiUuidSchema),
@@ -109,6 +111,8 @@ export const chatMessageRecord = Schema.Struct({
   Schema.annotate({ identifier: "ChatMessage" }),
   Schema.encodeKeys({
     parentMessageId: "parent_message_id",
+    turnMessageId: "turn_message_id",
+    turnState: "turn_state",
     authorTenantUserId: "author_tenant_user_id",
     clientMessageId: "client_message_id",
     sourceAssistantMessageId: "source_assistant_message_id",
@@ -353,6 +357,8 @@ export function messageResource(row: MessageRecord) {
     role: row.role,
     state: row.state,
     parentMessageId: row.parentMessageId,
+    turnMessageId: row.turnMessageId,
+    turnState: row.turnState,
     parts: row.payload.parts.map((part) => {
       const source = part.source
       if (

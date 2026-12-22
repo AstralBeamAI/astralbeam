@@ -2,7 +2,7 @@
 
 Thanks for your interest in AstralBeam. This page covers how to set up the repository, how to validate a change, and what a pull request should contain.
 
-Questions and ideas are welcome on [Discord](https://discord.gg/suehFycUvW). Vulnerabilities go through [private reporting](SECURITY.md), never a public issue. All participation is covered by the [Code of Conduct](CODE_OF_CONDUCT.md).
+Vulnerabilities go through [private reporting](SECURITY.md), never a public issue. All participation is covered by the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Get set up
 
