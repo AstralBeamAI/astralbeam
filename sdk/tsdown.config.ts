@@ -5,14 +5,15 @@ import { defineConfig } from "tsdown"
 const reactPackages = /^react(-dom)?(\/|$)/
 const selfPackage = /^@astralbeam\/sdk(\/|$)/
 
+// Identical output settings let both entries share one lazy runtime chunk.
+const shared = { platform: "browser", minify: true, dts: { tsc: { eager: true } } } as const
+
 export default defineConfig([
   {
     // Pass 1: bundles React into the lazily imported widget chunk.
     entry: { client: "src/client/index.ts" },
-    platform: "browser",
-    dts: true,
+    ...shared,
     deps: { alwaysBundle: [reactPackages] },
-    minify: true,
     // React's published files branch on process.env.NODE_ENV, which browsers do not define.
     define: { "process.env.NODE_ENV": JSON.stringify("production") },
   },
@@ -24,8 +25,7 @@ export default defineConfig([
       react: "src/react/index.tsx",
       core: "src/core/index.ts",
     },
-    platform: "browser",
-    dts: true,
+    ...shared,
     deps: { neverBundle: [reactPackages, selfPackage] },
     // Pass 1 already cleaned dist; cleaning again would delete its output.
     clean: false,

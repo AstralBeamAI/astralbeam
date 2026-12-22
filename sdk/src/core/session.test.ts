@@ -180,7 +180,7 @@ test("the reply after a server tool round keeps its first text delta", async () 
   vi.stubGlobal("fetch", (input: URL) => {
     const path = String(input)
     if (path.endsWith("/me")) return Promise.resolve(Response.json(currentUser))
-    if (path.endsWith("/chat/config"))
+    if (path.includes("/chat/config"))
       return Promise.resolve(Response.json({ capabilities: { attachments: true } }))
     if (path.endsWith("/threads")) return Promise.resolve(Response.json(thread))
     if (path.includes("/messages?"))

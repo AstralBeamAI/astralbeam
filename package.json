@@ -68,8 +68,7 @@
   },
   "packageManager": "bun@1.4.5",
   "patchedDependencies": {
-    "nitro@3.0.261103-rc": "patches/nitro@3.0.261103-rc.patch",
-    "@tanstack/ai-compaction@1.1.0": "patches/@tanstack%2Fai-compaction@1.1.0.patch"
+    "nitro@3.0.261103-rc": "patches/nitro@3.0.261103-rc.patch"
   },
   "trustedDependencies": [
     "esbuild",

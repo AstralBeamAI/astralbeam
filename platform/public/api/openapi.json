@@ -4618,66 +4618,13 @@
             }
           }
         },
-        "description": "Upload a file before sending a message using a synchronized tenant user JWT. The returned fileId is private to the uploader until sending attaches it to a message. Send it as source: { type: 'file', value: fileId }. Uploads do not expire. Maximum request size: 32 MiB.",
+        "description": "Upload a file using a synchronized tenant user JWT. Attachment file IDs are private until sending associates them with a message using source: { type: 'file', value: fileId }. For a browser artifact, pass the committed tool grant and encode at most 10 MiB of file bytes as base64. An identical retry returns the same file ID. Maximum request size: 32 MiB.",
         "summary": "Upload a chat file",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "properties": {
-                  "agentId": {
-                    "type": "string"
-                  },
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "image",
-                      "document"
-                    ]
-                  },
-                  "source": {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "enum": [
-                          "data"
-                        ]
-                      },
-                      "value": {
-                        "type": "string"
-                      },
-                      "mimeType": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "value",
-                      "mimeType"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "metadata": {
-                    "type": "object",
-                    "properties": {
-                      "filename": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "filename"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "type",
-                  "source",
-                  "metadata"
-                ],
-                "additionalProperties": false
+                "$ref": "#/components/schemas/UploadChatFileInput"
               }
             }
           },
@@ -5676,7 +5623,7 @@
             }
           }
         },
-        "description": "Read the selected agent's attachment grant using a tenant user JWT. Omit agentId to use the organization's default agent. Client settings may narrow this grant, never widen it.",
+        "description": "Read the selected agent's attachment and browser sandbox grants using a tenant user JWT. Omit agentId to use the organization's default agent. Client settings may narrow these grants, never widen them.",
         "summary": "Get chat capabilities"
       }
     },
@@ -13540,10 +13487,24 @@
             "properties": {
               "attachments": {
                 "type": "boolean"
+              },
+              "browserSandbox": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "javascript"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
-              "attachments"
+              "attachments",
+              "browserSandbox"
             ],
             "additionalProperties": false
           }
@@ -13671,6 +13632,124 @@
           "fileId",
           "mimeType",
           "byteSize"
+        ],
+        "additionalProperties": false
+      },
+      "UploadChatFileInput": {
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/UploadChatFileBody"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "artifact"
+                ]
+              },
+              "data": {
+                "type": "string",
+                "format": "byte",
+                "contentEncoding": "base64"
+              },
+              "grant": {
+                "type": "object",
+                "properties": {
+                  "thread_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "source_message_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "source_part_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "response_target_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "thread_id",
+                  "source_message_id",
+                  "source_part_id",
+                  "response_target_id",
+                  "client_id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "type",
+              "data",
+              "grant"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "UploadChatFileBody": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "document"
+            ]
+          },
+          "source": {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "data"
+                ]
+              },
+              "value": {
+                "type": "string"
+              },
+              "mimeType": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value",
+              "mimeType"
+            ],
+            "additionalProperties": false
+          },
+          "metadata": {
+            "type": "object",
+            "properties": {
+              "filename": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "filename"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "type",
+          "source",
+          "metadata"
         ],
         "additionalProperties": false
       },

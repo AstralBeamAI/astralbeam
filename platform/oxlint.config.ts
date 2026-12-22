@@ -257,7 +257,7 @@ export default defineConfig({
   overrides: [
     {
       files: ["**/*.{ts,tsx}"],
-      excludeFiles: ["scripts/**"],
+      excludeFiles: ["scripts/**", "packages/*/scripts/**"],
       rules: {
         "no-restricted-properties": ["error", restrictedBunProperties],
         "no-restricted-imports": ["error", { patterns: ["bun", "bun:*", ...deepImportPatterns] }],
@@ -271,7 +271,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["scripts/**/*.{ts,tsx}"],
+      files: ["scripts/**/*.{ts,tsx}", "packages/*/scripts/**/*.{ts,tsx}"],
       rules: {
         "no-restricted-imports": ["error", { patterns: deepImportPatterns }],
       },

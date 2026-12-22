@@ -1,10 +1,10 @@
 # Deploy
 
-Install the standalone binary to run AstralBeam with its own database, file storage, and local sandbox. Use [Docker Compose](#docker-compose) if you prefer containers.
+Install the standalone binary to run AstralBeam with its own database, file storage, and browser JavaScript sandbox. Use [Docker Compose](#docker-compose) if you prefer containers.
 
 ## Standalone binary
 
-Use Linux x86_64 or ARM64 with glibc 2.36+ and KVM enabled, or Apple Silicon with macOS 15+. The local sandbox needs [host virtualization support](https://github.com/superradcompany/microsandbox#readme). Embedded PostgreSQL is experimental.
+Use Linux x86_64 or ARM64 with glibc 2.36+, or Apple Silicon with macOS 15+. Embedded PostgreSQL is experimental.
 
 Choose an empty working directory with no `DATABASE_URL` override, and run these commands as a regular user, without `sudo`:
 
@@ -14,7 +14,7 @@ curl -fsSL https://astralbeam.ai/install.sh | sh
 HOST=127.0.0.1 ~/.local/bin/astralbeam-platform start
 ```
 
-The installer verifies the release checksum and installs to `~/.local/bin`. Standalone bootstrap defaults to required Microsandbox and disabled Docker, downloads the local runtimes and sandbox image, generates private settings, and applies migrations. Existing environment settings take precedence. Later starts reuse those files. No Bun, Docker, or separately managed database is needed for this path.
+The installer verifies the release checksum and installs to `~/.local/bin`. Standalone bootstrap prepares embedded PostgreSQL and local file storage, generates private settings, and applies migrations. New starter agents receive Browser JavaScript, which runs QuickJS in the user's browser without Docker or virtualization. Existing environment settings and agents are preserved. Set `DEFAULT_BROWSER_SANDBOX=false` in `.env` before bootstrap to opt out. Add `--microsandbox` to prepare the optional [local runtime](/docs/dashboard/sandboxes#microsandbox), then select it on an agent. You can also run `bootstrap --microsandbox` later. Later starts reuse the saved settings. No Bun or separately managed database is needed for this path.
 
 Open http://localhost:4510/configure and [complete setup](#complete-setup). Run later commands from the same working directory so the binary finds its `.env` file. Stop with Ctrl+C.
 

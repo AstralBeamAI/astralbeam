@@ -13,6 +13,17 @@ describe("detectSandboxArtifactMimeType", () => {
     assert.strictEqual(sniff([0x25, 0x50, 0x44, 0x46, 0x2d]), "application/pdf")
   })
 
+  it("distinguishes Office downloads from each other and generic ZIP files", () => {
+    const sniff = (entry: string) =>
+      detectSandboxArtifactMimeType(
+        new TextEncoder().encode(`PK\x03\x04[Content_Types].xml\0${entry}`),
+      )
+    assert.include(sniff("xl/workbook.xml"), "spreadsheetml.sheet")
+    assert.include(sniff("ppt/presentation.xml"), "presentationml.presentation")
+    assert.include(sniff("word/document.xml"), "wordprocessingml.document")
+    assert.strictEqual(sniff("other.xml"), "application/octet-stream")
+  })
+
   it("treats valid UTF-8 as plain text, so SVG can never be served as an image", () => {
     const svg = new TextEncoder().encode('<svg onload="alert(1)"></svg>')
     assert.strictEqual(detectSandboxArtifactMimeType(svg), "text/plain")

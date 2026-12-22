@@ -1,3 +1,5 @@
+import type { ChatConfigurationCapabilities } from "../api/generated/api.ts"
+
 // Data shapes of the AstralBeam chat protocol, read back out of the transcript; shared by the
 // styled widget and the headless core.
 
@@ -27,6 +29,8 @@ export interface SandboxFileWrite {
 export interface SandboxCommandRun {
   toolCallId: string
   command: string
+  language?: NonNullable<ChatConfigurationCapabilities["browserSandbox"]> | undefined
+  value?: unknown
   cwd?: string | undefined
   /** Absent while the command is still running, and when it timed out. */
   exitCode?: number | undefined

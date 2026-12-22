@@ -82,6 +82,7 @@ describe("managed conversation commands", () => {
     let stored = 0
     let attachmentsEnabled = true
     let sandboxProviderId: string | null = null
+    let browserSandbox: "javascript" | null = null
     let sandboxReadable = false
     const layer = Layer.mergeAll(
       Layer.mock(UsageLimits, {
@@ -97,7 +98,8 @@ describe("managed conversation commands", () => {
       }),
       Layer.succeed(SqlClient.SqlClient, {} as SqlClient.SqlClient),
       Layer.succeed(Agents, {
-        resolveForChat: () => Effect.succeed({ attachmentsEnabled, sandboxProviderId }),
+        resolveForChat: () =>
+          Effect.succeed({ attachmentsEnabled, sandboxProviderId, browserSandbox }),
       } as unknown as typeof Agents.Service),
       Layer.succeed(SandboxProviders, {
         resolveConfiguration: () =>
@@ -178,12 +180,19 @@ describe("managed conversation commands", () => {
       assert.equal(stored, 1)
       sandboxReadable = true
       yield* prepareManagedChat({ ...input, params: uploadParams })
+      browserSandbox = "javascript"
+      const unsupported = yield* prepareManagedChat({ ...input, params: uploadParams }).pipe(
+        Effect.flip,
+      )
+      assert.equal(unsupported._tag, "ChatAttachmentSandboxRequired")
+      uploadParams.tools = [{ name: "sandbox_run_javascript", description: "", parameters: {} }]
+      yield* prepareManagedChat({ ...input, params: uploadParams })
       attachmentsEnabled = false
       const disabled = yield* prepareManagedChat({ ...input, params: uploadParams }).pipe(
         Effect.flip,
       )
       assert.equal(disabled._tag, "ChatAttachmentsDisabled")
-      assert.equal(admitted, 2)
+      assert.equal(admitted, 3)
     }).pipe(Effect.provide(layer))
   })
 

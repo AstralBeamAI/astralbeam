@@ -101,10 +101,18 @@ describe("collectSandboxActivity", () => {
         state: "input-complete",
         input: { command: "sleep 5" },
       }),
+      toolCall({
+        id: "3",
+        name: "sandbox_run_javascript",
+        state: "error",
+        input: { code: "run()" },
+      }),
     ])
-    expect(activity.commands.map((run) => run.command)).toEqual(["python app.py", "sleep 5"])
-    expect(activity.commands[0]).toMatchObject({ exitCode: 0, stdout: "3\n", finished: true })
-    expect(activity.commands[1]).toMatchObject({ finished: false })
+    expect(activity.commands).toMatchObject([
+      { command: "python app.py", exitCode: 0, stdout: "3\n", finished: true },
+      { command: "sleep 5", finished: false },
+      { command: "run()", finished: true },
+    ])
   })
 
   it("ignores tool calls that are not the endpoint's sandbox tools", () => {

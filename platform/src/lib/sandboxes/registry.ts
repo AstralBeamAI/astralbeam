@@ -8,6 +8,11 @@ export type SandboxProviderDescriptor = {
 }
 
 const SANDBOX_PROVIDER_DESCRIPTORS = {
+  "browser-javascript": {
+    label: "Browser JavaScript",
+    setupUrl: "/docs/sdk/sandbox",
+    credentialLabel: null,
+  },
   daytona: {
     label: "Daytona",
     setupUrl: "https://www.daytona.io/docs/api-keys/",

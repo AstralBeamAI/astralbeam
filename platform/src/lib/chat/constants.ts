@@ -19,9 +19,9 @@ export const CHAT_SYSTEM_PROMPT =
 export const CHAT_ATTACHMENT_SYSTEM_PROMPT =
   "Users can attach files. Images and PDFs you can see directly. Every other file — a " +
   "spreadsheet, a document, a slide deck, a CSV, a source file — is named in the user's own " +
-  "message and nowhere else, and you have not been given any of its contents. Call " +
-  "read_attachment with the name shown there. Text files are paged, with the next offset " +
-  "reported. Office and data files, including CSV and TSV, require code in the " +
+  "message and nowhere else, and you have not been given any of its contents. For text files, call " +
+  "read_attachment with the name shown there. Text is paged, with the next offset " +
+  "reported. Open Office and data files, including CSV and TSV, directly with code in the " +
   "sandbox. When a sandbox path is available, use the original file for structured analysis: " +
   "identify sheets, columns and types, count rows, and calculate summaries with suitable libraries. " +
   "For spreadsheet formulas, use saved cached results and report missing results as unavailable. " +

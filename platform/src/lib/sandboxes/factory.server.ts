@@ -25,6 +25,9 @@ const factories: {
     configuration: ProviderConfiguration<Provider>,
   ) => SandboxConnection | Promise<SandboxConnection>
 } = {
+  "browser-javascript": () => {
+    throw new Error("Browser JavaScript executes in the connected browser")
+  },
   daytona: ({ DaytonaSandbox }, configuration) =>
     new DaytonaSandbox({ ...configuration.options, ...configuration.credentials }),
   docker: async ({ DockerSandbox }) => {

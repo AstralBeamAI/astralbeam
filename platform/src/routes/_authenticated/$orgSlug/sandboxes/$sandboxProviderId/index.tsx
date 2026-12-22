@@ -92,7 +92,11 @@ function SandboxProviderPage() {
       <SandboxProviderActions
         organizationSlug={orgSlug}
         provider={data.provider}
-        canTest={permissions.testConfiguration && available}
+        canTest={
+          permissions.testConfiguration &&
+          available &&
+          data.provider.providerType !== "browser-javascript"
+        }
         canDelete={permissions.deleteConfiguration}
       />
 

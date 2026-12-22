@@ -167,6 +167,7 @@ export function createChatCompactionMiddleware(options: {
     measuredTokens.get(message) ?? estimateChatContext(message)
   const summarize = conversationSummarizer({
     adapter,
+    debug: false,
     modelOptions: options.summaryOptions,
     middleware: [
       {

@@ -21,6 +21,7 @@ import {
   ChatSystemPromptRefused,
 } from "../errors"
 import type { ChatParams } from "../types"
+import { selectChatSandbox } from "../sandbox/sandbox"
 import { ChatThreads, type ChatAdmission, type ThreadInput } from "./threads"
 import { ChatThreadForbidden, ChatThreadInvalid, ChatThreadNotFound } from "./errors"
 import { chatStoredJson } from "./projection"
@@ -215,10 +216,11 @@ export const prepareManagedChat = Effect.fn("prepareManagedChat")(function* (inp
   )
   if (normalized.attachments.some((attachment) => attachment.result === "rejected"))
     return yield* new ChatThreadInvalid()
-  if (normalized.files.some((file) => file.text === undefined)) {
-    if (agent.sandboxProviderId === null) return yield* new ChatAttachmentSandboxRequired()
+  const { browserSandbox, sandboxProviderId } = selectChatSandbox(agent, params)
+  if (!browserSandbox && normalized.files.some((file) => file.text === undefined)) {
+    if (sandboxProviderId === null) return yield* new ChatAttachmentSandboxRequired()
     yield* (yield* SandboxProviders)
-      .resolveConfiguration({ organizationId: scope.organizationId, id: agent.sandboxProviderId })
+      .resolveConfiguration({ organizationId: scope.organizationId, id: sandboxProviderId })
       .pipe(Effect.mapError(() => new ChatAttachmentSandboxRequired()))
   }
   const newUploads: ChatFileCache = new Map()

@@ -1,9 +1,11 @@
 import type { MessagePart, UIMessage } from "@tanstack/ai-client"
+import { isSettledToolCall } from "./messages.ts"
 import {
   SANDBOX_LIST_FILES_TOOL,
   SANDBOX_PUBLISH_ARTIFACT_TOOL,
   SANDBOX_READ_FILE_TOOL,
   SANDBOX_RUN_COMMAND_TOOL,
+  SANDBOX_RUN_JAVASCRIPT_TOOL,
   SANDBOX_WRITE_FILE_TOOL,
 } from "./protocol.ts"
 import type {
@@ -22,11 +24,12 @@ import type {
 
 type ToolCallPart = Extract<MessagePart, { type: "tool-call" }>
 
-const SANDBOX_TOOLS: readonly string[] = [
+export const SANDBOX_TOOLS: readonly string[] = [
   SANDBOX_WRITE_FILE_TOOL,
   SANDBOX_READ_FILE_TOOL,
   SANDBOX_LIST_FILES_TOOL,
   SANDBOX_RUN_COMMAND_TOOL,
+  SANDBOX_RUN_JAVASCRIPT_TOOL,
   SANDBOX_PUBLISH_ARTIFACT_TOOL,
 ]
 
@@ -99,23 +102,26 @@ export function readSandboxArtifact(part: ToolCallPart): SandboxArtifact | undef
   }
 }
 
-/** A `sandbox_run_command` call. `stdout` holds combined output on providers with no stderr. */
+/** A shell or script execution, including local output while its result is pending. */
 export function readSandboxCommandRun(part: ToolCallPart): SandboxCommandRun | undefined {
-  if (part.name !== SANDBOX_RUN_COMMAND_TOOL) return undefined
-  const command = text(part.input, "command")
+  const language = part.name === SANDBOX_RUN_JAVASCRIPT_TOOL ? "javascript" : undefined
+  if (!language && part.name !== SANDBOX_RUN_COMMAND_TOOL) return undefined
+  const command = text(part.input, language ? "code" : "command")
   if (command === undefined) return undefined
-  const output: unknown = part.output
+  const output: unknown = part.output ?? field(part, "browserSandboxOutput")
   return {
     toolCallId: part.id,
     command,
-    cwd: text(part.input, "cwd"),
+    ...(language ? { language } : {}),
+    ...(field(output, "value") !== undefined ? { value: field(output, "value") } : {}),
+    cwd: text(output, "cwd") ?? text(part.input, "cwd"),
     exitCode: count(output, "exitCode"),
     stdout: text(output, "stdout") ?? "",
     stderr: text(output, "stderr") ?? "",
     durationMs: count(output, "durationMs"),
     timedOut: field(output, "timedOut") === true,
     truncated: field(output, "truncated") === true,
-    finished: output != null,
+    finished: isSettledToolCall(part),
   }
 }
 

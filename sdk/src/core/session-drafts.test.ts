@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { authenticationIdentity } from "./auth.ts"
 import { DEFAULT_API_URL } from "../lib/constants.ts"
 import { chatDraftIdentity, storedThreadDraft, storedThreadAttachments } from "../lib/drafts.ts"
-import { createTestSession, disposeTestSessions } from "./session-fixtures.ts"
+import { createTestSession, disposeTestSessions, memoryStorage } from "./session-fixtures.ts"
 
 const threadA = "00000000-0000-4000-8000-000000000001"
 const threadB = "00000000-0000-4000-8000-000000000002"
@@ -29,15 +29,6 @@ const page = (id: string) => ({
   page_after: null,
   page_before: null,
 })
-
-function memoryStorage() {
-  const values = new Map<string, string>()
-  return {
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-    removeItem: (key: string) => values.delete(key),
-  }
-}
 
 beforeEach(() => vi.stubGlobal("sessionStorage", undefined))
 afterEach(() => {

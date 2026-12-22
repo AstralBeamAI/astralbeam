@@ -52,6 +52,11 @@ function providerConfiguration<
 }
 
 export const SandboxProviderConfigurationSchema = Schema.Union([
+  providerConfiguration(
+    "browser-javascript",
+    EmptySandboxConfigurationSchema,
+    EmptySandboxConfigurationSchema,
+  ),
   providerConfiguration("daytona", DaytonaSandboxOptionsSchema, ApiKeyCredentialsSchema),
   providerConfiguration("docker", EmptySandboxConfigurationSchema, EmptySandboxConfigurationSchema),
   providerConfiguration("e2b", E2BSandboxOptionsSchema, ApiKeyCredentialsSchema),
@@ -108,7 +113,7 @@ const SandboxTestedAtSchema = Schema.String.pipe(
   ),
 )
 export const SandboxTestMetadataSchema = Schema.Struct({
-  status: enumSchema(["success", "failure"]),
+  status: enumSchema(["success", "failure", "configured"]),
   testedAt: SandboxTestedAtSchema,
   errorCode: Schema.optionalKey(SandboxConnectionErrorCodeSchema),
 })

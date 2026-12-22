@@ -27,11 +27,13 @@ export {
 } from "./sandbox.ts"
 export {
   ASK_QUESTIONNAIRE_TOOL,
+  BROWSER_SANDBOX_FILES_EVENT,
   RENDER_WIDGET_TOOL,
   SANDBOX_LIST_FILES_TOOL,
   SANDBOX_PUBLISH_ARTIFACT_TOOL,
   SANDBOX_READ_FILE_TOOL,
   SANDBOX_RUN_COMMAND_TOOL,
+  SANDBOX_RUN_JAVASCRIPT_TOOL,
   SANDBOX_STATUS_EVENT,
   SANDBOX_WRITE_FILE_TOOL,
 } from "./protocol.ts"
@@ -53,6 +55,7 @@ export type {
   ToolDefinition,
   ToolExecutionContext,
 } from "../lib/types.ts"
+export { getBrowserSandboxToolDefinitions } from "./browser-sandbox-tools.ts"
 export type { WebSource, WebCitation, WebEvidence, WebPartMetadata } from "./web.ts"
 
 export type { McpCatalog, McpConnectionOperation } from "./mcp.ts"

@@ -18,3 +18,5 @@ storybook-static
 
 # Playwright reports, traces, and screenshots from the end-to-end suite
 e2e/.output
+
+/packages/sandbox/.generated/

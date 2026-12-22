@@ -1,4 +1,4 @@
-import type { UIMessage } from "@tanstack/ai-client"
+import type { ChatClientSnapshot } from "@tanstack/ai-client"
 import type { JwtOptions } from "../api/api.ts"
 import type { MountAstralBeamChatOptions } from "../lib/types.ts"
 import {
@@ -38,15 +38,16 @@ export interface SavedMessageMetadata {
   turnState: ChatHistoryPageEncodedMessagesItem["turn_state"]
 }
 
+export type ChatMessage = ChatClientSnapshot["messages"][number]
+
 /** Application identities extend TanStack's tool part without replacing its provider identity. */
-export type ChatToolCallPart = Extract<UIMessage["parts"][number], { type: "tool-call" }> & {
+export type ChatToolCallPart = Extract<ChatMessage["parts"][number], { type: "tool-call" }> & {
   upstreamToolCallId?: string
   applicationPartId?: string
   sourceMessageId?: string
   responseTargetId?: string
   widgetRenderId?: string
   savedToolTitle?: string
-  metadata?: { astralbeamQuickReply?: boolean }
   resultOutcome?: "succeeded" | "failed" | "skipped" | "unknown"
 }
 
@@ -89,6 +90,19 @@ export function threadFromRecord(
 
 export function savedToolCallId(messageId: string, partId: string, targetId?: string | null) {
   return `saved:${messageId}:${partId}${targetId ? `:${targetId}` : ""}`
+}
+
+/** Read the base64 payload of a file without the data URL prefix. */
+export function readAttachmentData(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error ?? new Error("Could not read file"))
+    reader.onload = () => {
+      const url = reader.result as string
+      resolve(url.slice(url.lastIndexOf(",") + 1))
+    }
+    reader.readAsDataURL(file)
+  })
 }
 
 export async function loadThreadFile(
@@ -143,7 +157,7 @@ export function projectThreadMessages(
   pendingInteractions: readonly ChatPendingInteraction[] = [],
   liveToolMessageIds: ReadonlyMap<string, string> = new Map(),
 ) {
-  const messages: UIMessage[] = []
+  const messages: ChatMessage[] = []
   const calls = new Map<string, ChatToolCallPart>()
   for (const message of records) {
     if (message.role === "tool") {
@@ -220,7 +234,7 @@ export function projectThreadMessages(
         calls.set(savedId, call)
         return call
       })
-    }) as UIMessage["parts"]
+    }) as ChatMessage["parts"]
     messages.push({
       id: message.id,
       role: message.role,

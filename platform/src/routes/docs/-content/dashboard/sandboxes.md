@@ -6,11 +6,11 @@ A sandbox lets an agent run code, analyze files, and create downloads. Connect a
 
 1. Open **Sandboxes** and choose **Add provider**.
 2. Give it a name, choose a provider, and enter any required credentials. Keep its default options unless your provider account needs different values.
-3. Choose **Test and save**. Wait for **Provider tested and saved** before continuing.
+3. Choose **Test and save**. For Browser JavaScript, choose **Save**.
 4. Open an [agent](./agents.md#sandboxes), enable **Sandbox**, select the connection, and save.
 5. Ask the agent to create and publish a small text file. Check its command exit code and download the result. See [Sandbox](/docs/sdk/sandbox).
 
-The connection test creates a sandbox, runs a command, and destroys it. Creation has a two-minute timeout, including any image download. Cloud providers may charge for use.
+[Browser JavaScript](/docs/sdk/sandbox) runs QuickJS in the user’s browser without server credentials. For other providers, the connection test creates a sandbox, runs a command, and destroys it. Creation has a two-minute timeout, including any image download. Cloud providers may charge for use.
 
 ## Providers and their options
 
@@ -91,7 +91,7 @@ The adapter does not configure CPU, memory, disk quotas, or network policy. Revi
 
 ## Connection tests
 
-Creating a provider or changing its connection requires a passing test. A failed test leaves the saved settings unchanged.
+Creating or changing a server provider requires a passing test. A failed test leaves the saved settings unchanged.
 
 Re-run the test to diagnose revoked credentials or provider failures. If cleanup fails, check the vendor console for a leftover sandbox.
 

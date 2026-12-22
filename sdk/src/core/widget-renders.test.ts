@@ -22,7 +22,7 @@ vi.mock("@tanstack/ai-client", async (importOriginal) => {
   return {
     ...actual,
     ChatClient: class extends actual.ChatClient {
-      constructor(options: ConstructorParameters<typeof actual.ChatClient>[0]) {
+      constructor(options: AiClient.ChatClientOptions) {
         super(options)
         mocked.client = this
         mocked.tools = (options.tools ?? []) as readonly ClientTool[]

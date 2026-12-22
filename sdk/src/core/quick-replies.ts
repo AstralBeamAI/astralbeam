@@ -58,7 +58,10 @@ export function isQuickReplyToolPart(
   return (
     part.type === "tool-call" &&
     part.name === SUGGEST_REPLIES_TOOL &&
-    (part as ChatToolCallPart).metadata?.astralbeamQuickReply === true
+    typeof part.metadata === "object" &&
+    part.metadata !== null &&
+    "astralbeamQuickReply" in part.metadata &&
+    part.metadata.astralbeamQuickReply === true
   )
 }
 

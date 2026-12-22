@@ -24,6 +24,14 @@ export function SandboxProviderOptionFields({
   errorsFor,
   onChange,
 }: SandboxProviderOptionFieldsProps) {
+  if (provider === "browser-javascript") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Keep the browser open to run JavaScript with files, downloads, and approved tools. Shell
+        commands, package installs, and background services are unavailable.
+      </p>
+    )
+  }
   if (provider === "docker" || provider === "microsandbox") {
     return (
       <p className="text-sm text-muted-foreground">

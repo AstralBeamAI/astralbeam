@@ -138,8 +138,8 @@ export function SandboxPanel({ activity }: { activity: SandboxActivity }) {
         >
           <CubeIcon />
           <span className="flex-1 text-start">
-            Sandbox · {files} {files === 1 ? "file" : "files"} · {commands}{" "}
-            {commands === 1 ? "command" : "commands"}
+            Sandbox · {files > 0 && `${files} ${files === 1 ? "file" : "files"} · `}
+            {commands} {commands === 1 ? "command" : "commands"}
           </span>
           <CaretUpIcon className="transition-transform group-aria-expanded:rotate-180" />
         </PopoverTrigger>
@@ -150,7 +150,7 @@ export function SandboxPanel({ activity }: { activity: SandboxActivity }) {
           aria-label="Sandbox files and command history"
           className="max-h-[min(20rem,var(--available-height))] w-(--anchor-width) max-w-(--available-width) gap-0 overflow-hidden p-0"
         >
-          <Tabs defaultValue="files" className="flex min-h-0 flex-col gap-0">
+          <Tabs defaultValue={files ? "files" : "log"} className="flex min-h-0 flex-col gap-0">
             <TabsList
               variant="line"
               className="w-full shrink-0 px-2 any-pointer-coarse:h-auto any-pointer-coarse:[&_[data-slot=tabs-trigger]]:min-h-8 any-pointer-coarse:[&_[data-slot=tabs-trigger]]:min-w-8"
@@ -168,7 +168,9 @@ export function SandboxPanel({ activity }: { activity: SandboxActivity }) {
             </TabsList>
             <TabsContent value="files" className="min-h-0 overflow-y-auto px-2 py-1">
               {files === 0 ? (
-                <PanelEmpty>The agent has not written any files yet.</PanelEmpty>
+                <PanelEmpty>
+                  No text file writes to show. Published files appear in the conversation.
+                </PanelEmpty>
               ) : (
                 activity.files.map((file) => <SandboxFileRow key={file.toolCallId} file={file} />)
               )}

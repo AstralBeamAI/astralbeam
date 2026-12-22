@@ -1,6 +1,8 @@
 import { UuidV7Schema } from "@/lib/schemas"
 import { SecureRandom } from "effect/crypto"
 import { isDeepStrictEqual } from "node:util"
+import { SANDBOX_PUBLISH_ARTIFACT_TOOL } from "@astralbeam/sdk/core"
+import { browserSandboxPath } from "@astralbeam/sandbox/browser"
 import {
   and,
   asc,
@@ -19,9 +21,10 @@ import {
   sum,
 } from "drizzle-orm"
 import type { AnyPgColumn } from "drizzle-orm/pg-core"
-import { Array as EffectArray, Context, Effect, Layer, Schema } from "effect"
+import { Array as EffectArray, Context, Effect, Layer, Option, Schema } from "effect"
 
 import { Database, type EffectDatabase } from "@/db/database"
+import { makeDatabaseCache } from "@/db/cache"
 import { cacheEntry } from "@/db/schema/cache"
 import { databasePage, type DatabasePageOptions } from "@/db/lib/pagination"
 import { mapDatabaseErrors } from "@/db/lib/sqlstate"
@@ -42,15 +45,19 @@ import {
   tenantUser,
   agent,
   organizationConfiguration,
+  sandboxProvider,
 } from "@/db/schema/organizations"
 import { chatCompactionBoundaries } from "../compaction"
 import type { ChatPrincipal } from "../types"
 import { ChatFiles, type ChatFileCache } from "../attachments/attachments"
-import { StoredFiles } from "@/lib/storage/stored-files.server"
+import { fileSha256, StoredFiles } from "@/lib/storage/stored-files.server"
+import { UploadedChatFileSchema } from "../schemas"
 import { detectSandboxArtifactMimeType } from "../sandbox/artifacts"
-import { CHAT_SANDBOX_MAX_ARTIFACT_BYTES } from "../sandbox/constants"
+import { CHAT_SANDBOX_MAX_ARTIFACT_BYTES, CHAT_SANDBOX_ROOT } from "../sandbox/constants"
+import { SandboxPathSchema } from "../sandbox/paths"
 import { fileObject } from "@/db/schema/files"
 import { CHAT_ATTACHMENT_MAX_TOTAL_BYTES } from "../attachments/constants"
+import { agentBrowserSandboxJoin } from "@/lib/agents/agents.server"
 import { parseAgentId } from "@/lib/agents/schemas"
 import { tenantUserEmail } from "@/lib/tenants/schemas"
 import { tenantScopeWhere, tenantSearchPattern, type TenantScope } from "@/lib/tenants/tenants"
@@ -124,6 +131,11 @@ interface ToolResponseInput extends ThreadInput {
   clientId: string
   outcome: "succeeded" | "failed" | "skipped" | "unknown"
 }
+
+type BrowserArtifactInput = Omit<ToolResponseInput, "outcome"> & { bytes: Uint8Array }
+const decodeArtifactPath = Schema.decodeUnknownSync(
+  Schema.fromJsonString(Schema.Struct({ path: SandboxPathSchema })),
+)
 
 type Executor = Pick<EffectDatabase, "select" | "insert" | "update" | "delete" | "execute">
 const threadExecutionActive = sql<boolean>`exists (
@@ -782,15 +794,19 @@ function authorizeChatToolResponse(input: {
   return denied ? Effect.fail(new ChatThreadForbidden()) : Effect.succeed(abandon)
 }
 
-const readToolResponseGrant = Effect.fnUntraced(function* (db: Executor, input: ToolResponseInput) {
-  const thread = yield* readThread(db, input)
+const readToolResponseGrant = Effect.fnUntraced(function* (
+  db: Executor,
+  input: ToolResponseInput | BrowserArtifactInput,
+) {
+  const publishing = "bytes" in input
+  const thread = yield* readThread(db, input, publishing)
   yield* requireRole(thread)
   const source = yield* readMessage(db, input, input.messageId)
   const part = source.payload.parts.find(
     (entry) => entry.id === input.partId && entry.type === "tool-call",
   )
   const target = part && toolTargets(part).find((entry) => entry.id === input.targetId)
-  const [response] = yield* db
+  const responseQuery = db
     .select()
     .from(chatToolResponse)
     .where(
@@ -800,11 +816,14 @@ const readToolResponseGrant = Effect.fnUntraced(function* (db: Executor, input: 
         eq(chatToolResponse.toolPartId, input.partId),
       ),
     )
+  const [response] = yield* publishing ? responseQuery.for("update") : responseQuery
   if (
     source.role !== "assistant" ||
     source.state !== "complete" ||
     !part ||
     typeof part.toolCallId !== "string" ||
+    (publishing &&
+      (part.name !== SANDBOX_PUBLISH_ARTIFACT_TOOL || part.executionLocation !== "browser")) ||
     !target ||
     !response
   )
@@ -816,16 +835,49 @@ const readToolResponseGrant = Effect.fnUntraced(function* (db: Executor, input: 
     target,
     server: false,
     clientId: input.clientId,
-    outcome: input.outcome,
+    outcome: publishing ? "succeeded" : input.outcome,
   })
   if (
-    !response.resultMessageId &&
+    (publishing || !response.resultMessageId) &&
     !(yield* historyIds(db, input.scope, input.id, thread.currentLeafMessageId)).some(
       (entry) => entry.id === source.id,
     )
   )
     return yield* new ChatThreadConflict()
-  return { ...part, toolCallId: part.toolCallId }
+  return { thread, response, part, toolCallId: part.toolCallId }
+})
+
+const makeBrowserArtifacts = makeDatabaseCache({
+  namespace: "chat",
+  schema: Schema.Struct({
+    digest: Schema.String,
+    path: Schema.String,
+    artifact: UploadedChatFileSchema,
+  }),
+}).pipe(Effect.orDie)
+
+function browserArtifactKey(row: ThreadRecord, tenantUserId: string, targetId: string) {
+  return `${row.organizationId}:${row.tenantId}:${row.id}:${tenantUserId}:browser-artifact:${targetId}`
+}
+
+const readBrowserArtifactGrant = Effect.fnUntraced(function* (
+  db: Executor,
+  input: BrowserArtifactInput,
+) {
+  const { thread, response, part } = yield* readToolResponseGrant(db, input)
+  const [selected] = yield* db
+    .select({ id: agent.id })
+    .from(agent)
+    .innerJoin(sandboxProvider, agentBrowserSandboxJoin)
+    .where(and(eq(agent.organizationId, input.scope.organizationId), eq(agent.id, thread.agentId!)))
+    .for("share")
+  if (!selected) return yield* new ChatThreadForbidden()
+  const path = yield* Effect.try({
+    try: () => browserSandboxPath(decodeArtifactPath(part.arguments).path),
+    catch: () => new ChatThreadInvalid(),
+  })
+  if (path === CHAT_SANDBOX_ROOT) return yield* new ChatThreadInvalid()
+  return { response, path, key: browserArtifactKey(thread, input.scope.tenantUserId, response.id) }
 })
 
 const appendResults = Effect.fnUntraced(function* (
@@ -834,6 +886,7 @@ const appendResults = Effect.fnUntraced(function* (
   row: ThreadRecord,
   results: readonly ChatToolResolution[],
   server: boolean,
+  browserArtifacts: Effect.Success<typeof makeBrowserArtifacts>,
   clientId?: string,
 ) {
   let current = row
@@ -924,6 +977,32 @@ const appendResults = Effect.fnUntraced(function* (
     if (result.payload.parts.length !== 1 || result.payload.parts[0]?.type !== "tool-result")
       return yield* new ChatThreadInvalid()
     const submitted = result.payload.parts[0]
+    if (
+      !server &&
+      part.executionLocation === "browser" &&
+      part.name === SANDBOX_PUBLISH_ARTIFACT_TOOL
+    ) {
+      const { outcome, output } = submitted
+      const object = Schema.is(Schema.JsonObject)(output) ? output : null
+      const refusal =
+        object && typeof object.refusal === "string" && Object.keys(object).length === 1
+      if (outcome === "succeeded" && !refusal) {
+        const key = browserArtifactKey(row, input.scope.tenantUserId, response.id)
+        const receipt = yield* browserArtifacts.get(key).pipe(Effect.orDie)
+        if (Option.isNone(receipt)) return yield* new ChatThreadInvalid()
+        const { path, artifact } = receipt.value
+        if (
+          !isDeepStrictEqual(output, {
+            path,
+            relativePath: path.slice(CHAT_SANDBOX_ROOT.length + 1),
+            fileId: artifact.fileId,
+            mimeType: artifact.mimeType,
+            size: artifact.byteSize,
+          })
+        )
+          return yield* new ChatThreadInvalid()
+      } else if (object && "fileId" in object) return yield* new ChatThreadInvalid()
+    }
     const payload = yield* decodePayload({
       ...result.payload,
       parts: [
@@ -976,6 +1055,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
       const db = yield* Database
       const files = yield* ChatFiles
       const storedFiles = yield* StoredFiles
+      const browserArtifacts = yield* makeBrowserArtifacts
       const withChatClaim = <A, E, R>(
         claim: ChatWriterClaim,
         write: (
@@ -1278,7 +1358,9 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         (
           input: ToolResponseInput,
         ): Effect.Effect<Schema.JsonObject & { toolCallId: string }, ChatThreadError> =>
-          readSnapshot((tx) => readToolResponseGrant(tx, input)),
+          readSnapshot((tx) => readToolResponseGrant(tx, input)).pipe(
+            Effect.map(({ part, toolCallId }) => ({ ...part, toolCallId })),
+          ),
       )
 
       const rename = Effect.fn("ChatThreads.rename")(
@@ -1685,6 +1767,44 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         return file
       })
 
+      const publishBrowserArtifact = Effect.fn("ChatThreads.publishBrowserArtifact")(function* (
+        input: BrowserArtifactInput,
+      ) {
+        if (input.bytes.length > CHAT_SANDBOX_MAX_ARTIFACT_BYTES)
+          return yield* new ChatThreadInvalid()
+        const digest = fileSha256(input.bytes)
+        const publication = (file?: Effect.Success<ReturnType<typeof uploadArtifact>>) =>
+          db.transaction((tx) =>
+            Effect.gen(function* () {
+              const grant = yield* readBrowserArtifactGrant(tx, input)
+              const cached = yield* browserArtifacts.get(grant.key).pipe(Effect.orDie)
+              if (Option.isSome(cached)) {
+                if (cached.value.digest !== digest) return yield* new ChatThreadConflict()
+                return cached.value.artifact
+              }
+              if (grant.response.resultMessageId) return yield* new ChatThreadConflict()
+              if (!file) return null
+              const artifact = { fileId: file.fileId, mimeType: file.mimeType, byteSize: file.size }
+              yield* attachArtifact(tx, input.scope, input.id, input.messageId, file.fileId)
+              yield* browserArtifacts
+                .set(grant.key, { digest, path: grant.path, artifact })
+                .pipe(Effect.orDie)
+              return artifact
+            }),
+          )
+        const previous = yield* publication().pipe(mapDatabaseErrors())
+        if (previous) return previous
+        const file = yield* uploadArtifact(input.scope, input.bytes)
+        const retire = files.retireUnattached({ scope: input.scope, fileIds: [file.fileId] })
+        // Domain refusals roll back. Unexpected commit failures retain the upload because its attachment is uncertain.
+        const published = yield* publication(file).pipe(
+          mapDatabaseErrors(),
+          Effect.tapError(() => retire),
+        )
+        if (published?.fileId !== file.fileId) yield* retire
+        return published!
+      })
+
       const nextDraft = Effect.fn("ChatThreads.nextDraft")(
         ({ claim }: { claim: ChatWriterClaim }) =>
           withChatClaim(claim, (tx, { thread: row, message: previous }) =>
@@ -1718,6 +1838,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
                 row,
                 results,
                 true,
+                browserArtifacts,
               )
             }),
           ),
@@ -1737,6 +1858,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
                   row,
                   input.results,
                   false,
+                  browserArtifacts,
                   input.clientId,
                 )
                 const source =
@@ -1847,6 +1969,7 @@ export class ChatThreads extends Context.Service<ChatThreads>()(
         checkpoint,
         assertActive,
         publishArtifact,
+        publishBrowserArtifact,
         nextDraft,
         appendToolResults,
         resolveTools,

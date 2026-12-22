@@ -46,6 +46,12 @@ import {
 import type { MountAstralBeamChatOptions } from "../lib/types.ts"
 import { buildAgentTools, HOST_TOOL_NOT_EXECUTED, type WidgetDeclaration } from "./agent-tools.ts"
 import {
+  buildBrowserSandboxTools,
+  readBrowserSandboxAttachments,
+  resetBrowserSandboxTools,
+  type BrowserSandboxTools,
+} from "./browser-sandbox-tools.ts"
+import {
   authenticationIdentity,
   authenticationState,
   type ChatAuthenticationState,
@@ -67,28 +73,37 @@ import { isSettledToolCall } from "./messages.ts"
 import { webPartMetadata } from "./web.ts"
 import {
   ASK_QUESTIONNAIRE_TOOL,
+  BROWSER_SANDBOX_FILES_EVENT,
   RENDER_WIDGET_TOOL,
   SANDBOX_STATUS_EVENT,
   COMPACTION_STARTED_EVENT,
   COMPACTION_ENDED_EVENT,
+  SANDBOX_RUN_JAVASCRIPT_TOOL,
   USAGE_LIMIT_REACHED_EVENT,
 } from "./protocol.ts"
-import { collectSandboxActivity } from "./sandbox.ts"
+import { collectSandboxActivity, SANDBOX_TOOLS } from "./sandbox.ts"
 import {
   canOfferQuickReplies,
   collectQuickReplies,
   type ChatQuickReplies,
 } from "./quick-replies.ts"
-import { validateParameters } from "./schema.ts"
-import type { RenderWidgetInput, SandboxActivity, SandboxStatus } from "./types.ts"
+import { resolveHostTool, validateParameters } from "./schema.ts"
+import type {
+  RenderWidgetInput,
+  SandboxActivity,
+  SandboxCommandRun,
+  SandboxStatus,
+} from "./types.ts"
 import {
   type ChatThread,
+  type ChatMessage,
   type ChatPendingInteraction,
   type ChatToolCallPart,
   chatPlacementKey,
   threadFromRecord,
   newUuid,
   loadThreadFile,
+  readAttachmentData,
   loadThreadMessages,
   projectThreadMessages,
   savedToolCallId,
@@ -321,7 +336,7 @@ export function createAstralBeamChat(
     status: "ready",
     error: undefined,
     auth: { status: "loading" },
-    capabilities: { attachments: true },
+    capabilities: { attachments: true, browserSandbox: null },
     agentTools: [],
     sandboxStatus: undefined,
     preparingContext: false,
@@ -494,16 +509,16 @@ export function createAstralBeamChat(
   let startWithNewThread = false
   let threadRecords: Awaited<ReturnType<typeof loadThreadMessages>>["messages"] = []
   type MessagePresentation = {
-    attachmentParts?: UIMessage["parts"]
+    attachmentParts?: ChatMessage["parts"]
     renderIds?: ReadonlyMap<string, string>
   }
   const messagePresentation = new Map<string, MessagePresentation>()
   let presentationVersion = 0
   let projectedMessages = new WeakMap<
-    UIMessage,
-    { presentation: MessagePresentation | undefined; message: UIMessage }
+    ChatMessage,
+    { presentation: MessagePresentation | undefined; message: ChatMessage }
   >()
-  const rememberAttachments = (messages: readonly UIMessage[]) => {
+  const rememberAttachments = (messages: readonly ChatMessage[]) => {
     for (const message of messages) {
       // Accepted user content is immutable. Keep its saved download parts across model snapshots.
       if (
@@ -609,46 +624,139 @@ export function createAstralBeamChat(
   }
   const requestOptions = async (
     conversation = true,
+    signal?: AbortSignal,
   ): Promise<JwtOptions & { signal: AbortSignal }> => {
     const generation = selectionGeneration
     const authSignal = authentication.session.abortController.signal
     const token = await getValidChatAuthToken(authentication)
     authSignal.throwIfAborted()
+    signal?.throwIfAborted()
     if (conversation && generation !== selectionGeneration)
       throw new DOMException("Conversation changed", "AbortError")
     return {
       apiUrl: authentication.apiUrl,
       astralBeamToken: token,
       cache: "no-store",
-      signal: conversation ? AbortSignal.any([requestController.signal, authSignal]) : authSignal,
+      signal: conversation
+        ? AbortSignal.any([requestController.signal, authSignal, ...(signal ? [signal] : [])])
+        : authSignal,
       fetchClient: (input, init) => fetchAuthenticatedChat({ ...authentication, input, init }),
     }
   }
 
-  // Agent capability handshake; fails open for state (the endpoint still enforces its policy).
+  const toolGrant = (pending: ChatPendingInteraction) => ({
+    source_message_id: pending.sourceMessageId,
+    source_part_id: pending.sourcePartId,
+    response_target_id: pending.responseTargetId,
+  })
+  const browserOutput = new Map<string, Pick<SandboxCommandRun, "stdout" | "stderr">>()
+
+  const browserSandbox: BrowserSandboxTools = {
+    tools: (id) =>
+      id && liveToolCalls.has(id) && state.thread?.role !== "viewer" ? (live.tools ?? {}) : {},
+    hydrated: new Set(),
+    queue: Promise.resolve(),
+    controller: new AbortController(),
+    download: async (fileId, signal) => {
+      const threadId = state.thread?.id
+      if (!threadId) throw new Error("A conversation is required for sandbox attachments")
+      const response = await loadThreadFile(
+        { threadId, fileId },
+        await requestOptions(true, signal),
+      )
+      return new Uint8Array(await response.arrayBuffer())
+    },
+    publish: async (bytes, { signal, toolCallId }) => {
+      const grantClientId = operation?.clientId ?? clientId
+      const threadId = state.thread?.id
+      if (!threadId || !toolCallId) throw new Error("A live sandbox tool grant is required")
+      const auth = await requestOptions(true, signal)
+      const history = await loadThreadMessages(threadId, auth, undefined, liveToolMessageIds)
+      const pending = history.pendingInteractions.find((item) => item.toolCallId === toolCallId)
+      if (!pending) throw new Error("The sandbox artifact grant is no longer pending")
+      const grant = { ...toolGrant(pending), thread_id: threadId, client_id: grantClientId }
+      const data = await readAttachmentData(new Blob([new Uint8Array(bytes)]))
+      const body = { type: "artifact", grant, data } as const
+      auth.signal.throwIfAborted()
+      try {
+        return await uploadChatFile(body, auth)
+      } catch (error) {
+        auth.signal.throwIfAborted()
+        if (!(error instanceof TypeError) && !(isAstralBeamApiError(error) && error.status >= 500))
+          throw error
+        return uploadChatFile(body, auth)
+      }
+    },
+    onStatus: (sandboxStatus) => update({ sandboxStatus }),
+    onOutput: ({ toolCallId, stream, text }) => {
+      const messageId = liveToolMessageIds.get(toolCallId)
+      if (!messageId || !liveToolCalls.has(toolCallId)) return
+      const key = toolResultKey(toolCallId, messageId)
+      const output = browserOutput.get(key) ?? { stdout: "", stderr: "" }
+      browserOutput.set(key, { ...output, [stream]: output[stream] + text })
+      messagePresentation.set(messageId, { ...messagePresentation.get(messageId) })
+      presentationVersion++
+      observeSnapshot()
+    },
+  }
+  const resetBrowserSandbox = () => {
+    resetBrowserSandboxTools(browserSandbox)
+    browserSandbox.manifest = undefined
+    if (browserOutput.size) {
+      browserOutput.clear()
+      projectedMessages = new WeakMap()
+      presentationVersion++
+      observeSnapshot()
+    }
+  }
+  const browserTools =
+    typeof document !== "undefined" &&
+    globalThis.isSecureContext !== false &&
+    typeof globalThis.crypto?.randomUUID === "function" &&
+    globalThis.crypto.subtle &&
+    typeof WebAssembly !== "undefined" &&
+    typeof Promise.withResolvers === "function"
+      ? buildBrowserSandboxTools(browserSandbox)
+      : null
+  const currentHostTools = () => {
+    const tools = { ...live.tools }
+    for (const name of SANDBOX_TOOLS) delete tools[name]
+    return state.capabilities.browserSandbox ? { ...tools, ...browserTools } : tools
+  }
+
+  // Resolve the selected agent before dispatch so every advertised browser tool can execute.
   // Generation-checked, so a slower response for a superseded agent or API base is dropped
   // instead of overwriting the grant resolved for the current one.
   let capabilitiesGeneration = 0
+  let capabilitiesResolved = false
   let capabilityIdentity: string | undefined
   const resolveCapabilities = async () => {
     const generation = ++capabilitiesGeneration
+    capabilitiesResolved = false
     const selection = selectionGeneration
-    if (state.thread?.agentId === null) {
-      update({ capabilities: { attachments: false } })
-      return
-    }
     const agentId = state.thread ? state.thread.agentId : live.agentId
+    const current = () => generation === capabilitiesGeneration && selection === selectionGeneration
+    let attachments = agentId === null ? false : state.capabilities.attachments
+    let browserSandbox: ChatConfigurationCapabilities["browserSandbox"] = null
     try {
-      const auth = await requestOptions()
-      if (generation !== capabilitiesGeneration || selection !== selectionGeneration) return
-      const body = await getChatConfig(agentId ? { agentId } : {}, auth)
-      if (generation !== capabilitiesGeneration || selection !== selectionGeneration) return
-      const attachments = body.capabilities?.attachments !== false
-      update({ capabilities: { attachments } })
-      debug?.("mount", "agent capabilities resolved", { attachments })
+      if (agentId !== null) {
+        const auth = await requestOptions()
+        if (!current()) return false
+        const { capabilities } = await getChatConfig(agentId ? { agentId } : {}, auth)
+        if (!current()) return false
+        attachments = capabilities?.attachments !== false
+        if (browserTools && capabilities?.browserSandbox === "javascript")
+          browserSandbox = "javascript"
+        capabilitiesResolved = true
+      }
     } catch (error) {
-      debug?.("error", "agent capabilities could not be resolved; keeping the defaults", error)
+      if (!current()) return false
+      debug?.("error", "agent capabilities could not be resolved", error)
     }
+    if (!browserSandbox) resetBrowserSandbox()
+    update({ capabilities: { attachments, browserSandbox } })
+    client.updateOptions({ tools: declareTools() })
+    return capabilitiesResolved
   }
 
   // Live widget renders, keyed per tool call like the styled widget's, so a repeated call
@@ -721,6 +829,12 @@ export function createAstralBeamChat(
         let parts = presentation?.attachmentParts ?? message.parts
         let renderIds = presentation?.renderIds
         const nextParts = parts.map((part) => {
+          if (part.type === "tool-call" && part.name === SANDBOX_RUN_JAVASCRIPT_TOOL) {
+            const key = toolResultKey(part.id, message.id)
+            if (isSettledToolCall(part)) browserOutput.delete(key)
+            const output = browserOutput.get(key)
+            return output ? Object.freeze({ ...part, browserSandboxOutput: output }) : part
+          }
           if (
             part.type !== "tool-call" ||
             part.name !== RENDER_WIDGET_TOOL ||
@@ -802,7 +916,7 @@ export function createAstralBeamChat(
     const selection = selectionGeneration
     return buildAgentTools(
       widgetOptions().widgets ?? {},
-      live.tools ?? {},
+      currentHostTools(),
       renderWidget,
       debug,
       (name, declaration, toolCallId) => {
@@ -812,8 +926,6 @@ export function createAstralBeamChat(
         const executingIdentity = identity
         const apiUrl = authentication.apiUrl
         return () => {
-          const current =
-            live.tools && Object.hasOwn(live.tools, name) ? live.tools[name] : undefined
           if (
             selection !== selectionGeneration ||
             execution !== toolExecutionGeneration ||
@@ -822,12 +934,10 @@ export function createAstralBeamChat(
             apiUrl !== authentication.apiUrl ||
             state.thread?.role === "viewer" ||
             !toolCallId ||
-            !liveToolCalls.has(toolCallId) ||
-            !current ||
-            current.parameters !== parameters
+            !liveToolCalls.has(toolCallId)
           )
             throw new DOMException("Host tool authority changed", "AbortError")
-          return current
+          return resolveHostTool(currentHostTools(), name, parameters)
         }
       },
     ).map((tool) => {
@@ -957,9 +1067,7 @@ export function createAstralBeamChat(
         return submitted && pending.sourceMessageId === source?.sourceMessageId
           ? [
               {
-                source_message_id: pending.sourceMessageId,
-                source_part_id: pending.sourcePartId,
-                response_target_id: pending.responseTargetId,
+                ...toolGrant(pending),
                 outcome: submitted.outcome,
                 output: submitted.output,
               },
@@ -976,6 +1084,7 @@ export function createAstralBeamChat(
         results,
       }
     }
+    browserSandbox.manifest = undefined
     liveToolCalls.clear()
     update({ activeToolCallIds: [] })
     const headers = new Headers(init.headers)
@@ -1271,6 +1380,20 @@ export function createAstralBeamChat(
       },
       onCustomEvent: (eventType, data) => {
         if (client !== next) return
+        if (eventType === BROWSER_SANDBOX_FILES_EVENT && state.capabilities.browserSandbox) {
+          const manifest = data as { runtime: string } & BrowserSandboxTools["manifest"]
+          if (manifest?.runtime !== state.capabilities.browserSandbox) return resetBrowserSandbox()
+          try {
+            browserSandbox.manifest = {
+              files: readBrowserSandboxAttachments(manifest.files),
+              tools: Array.isArray(manifest.tools) ? manifest.tools : [],
+            }
+          } catch (error) {
+            resetBrowserSandbox()
+            reportError(error)
+          }
+          return
+        }
         if (eventType === "astralbeam_thread") {
           const event = data as {
             threadId: string
@@ -1460,6 +1583,8 @@ export function createAstralBeamChat(
       threadToolResults.set(previousId, toolResults)
     }
     selectionGeneration++
+    capabilitiesResolved = false
+    resetBrowserSandbox()
     historyRead = undefined
     selectedId = threadId
     requestController.abort()
@@ -1474,6 +1599,7 @@ export function createAstralBeamChat(
     disposeRenders()
     update({
       thread: undefined,
+      capabilities: { ...state.capabilities, browserSandbox: null },
       messages: [],
       submission: undefined,
       error: undefined,
@@ -1541,7 +1667,6 @@ export function createAstralBeamChat(
     if (!ownsAttempt(attempt)) throw new DOMException("Send cancelled", "AbortError")
     selectedId = record.id
     update({ thread: threadFromRecord(record, false) })
-    void resolveCapabilities()
     if (threadKey) selectedThread(threadKey, record.id)
   }
 
@@ -1705,6 +1830,16 @@ export function createAstralBeamChat(
       if (!(await waitToDispatch(attempt))) return project(sent)
       await ensureThread(attempt)
       if (!ownsAttempt(attempt)) return project(sent)
+      const browserRetry = sent.delivery?.tools.some(
+        (tool) => tool.name === SANDBOX_RUN_JAVASCRIPT_TOOL,
+      )
+      if (!sent.delivery || !capabilitiesResolved || browserRetry) {
+        const capabilitiesReady = await resolveCapabilities()
+        if (!ownsAttempt(attempt)) return project(sent)
+        // A fresh send can proceed without browser declarations. A retry must replay its original tools.
+        if (browserRetry && (!capabilitiesReady || !state.capabilities.browserSandbox))
+          throw new Error("Conversation capabilities could not be loaded. Try sending again.")
+      }
       sent.callbacks?.onThreadReady?.(state.thread!.id)
       if (!ownsAttempt(attempt)) return project(sent)
       scopeCompletedToolCalls()
@@ -1815,6 +1950,7 @@ export function createAstralBeamChat(
       }
     }
     update({ auth })
+    if (auth.status === "error") resetBrowserSandbox()
     if (auth.status === "error" && (previous.status !== "error" || previous.error !== auth.error))
       live.streamCallbacks?.onError?.(auth.error)
   }
@@ -1911,6 +2047,7 @@ export function createAstralBeamChat(
     // server may have stays failed with its key for Retry.
     stop: () => {
       toolExecutionGeneration++
+      resetBrowserSandbox()
       const stopped = submission
       const owner = operation
       if (stopped?.phase === "submitting") endUnaccepted(stopped)
@@ -1973,7 +2110,9 @@ export function createAstralBeamChat(
       if (!params.threadId && !options?.preview)
         throw new Error("A conversation ID is required to download files.")
       const auth = await requestOptions(!!params.threadId || !options?.preview)
-      return loadThreadFile({ ...params, delivery: "direct" }, auth, options?.preview)
+      const download: GetThreadAttachmentParams = { ...params, delivery: "direct" }
+      if (!capabilitiesResolved || state.capabilities.browserSandbox) delete download.delivery
+      return loadThreadFile(download, auth, options?.preview)
     },
     getMcpCatalog: async () => personalMcpGetCatalog(await requestOptions(false)),
     manageMcpConnection: async (operation) => {
@@ -2008,6 +2147,7 @@ export function createAstralBeamChat(
       view?.options.onReset()
     },
     dispose: () => {
+      resetBrowserSandbox()
       releaseSubmission("The chat closed before this was sent.")
       operation = undefined
       historyRead = undefined
@@ -2019,6 +2159,7 @@ export function createAstralBeamChat(
       requestController.abort()
       selectionGeneration++
       capabilitiesGeneration++
+      capabilitiesResolved = false
       capabilityIdentity = undefined
       stopAuthentication?.()
       unsubscribeAuthentication?.()

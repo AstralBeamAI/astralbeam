@@ -192,9 +192,10 @@ async function checkEmbeddedPostgresBinary(options: {
     DATABASE_URL: undefined,
     DATABASE_ENCRYPTION_KEY: undefined,
     WORKERS: "1",
-    MICROSANDBOX_DISABLED: "true",
-    DOCKERSANDBOX_DISABLED: "true",
+    MICROSANDBOX_DISABLED: undefined,
+    DOCKERSANDBOX_DISABLED: undefined,
     LOCAL_SANDBOX_IMAGE: undefined,
+    DEFAULT_BROWSER_SANDBOX: undefined,
     NODE_ENV: "production",
   }
   const commandOptions = { cwd: directory, env: environment, timeout: 45_000 }
@@ -203,18 +204,26 @@ async function checkEmbeddedPostgresBinary(options: {
     /DATABASE_URL.*not set/,
   )
   assert.equal(existsSync(join(directory, "embedded-postgres.json")), false)
-  await runBinaryCheckCommand(options.binaryPath, ["bootstrap", "--embeddedpg"], {
+  await runBinaryCheckCommand(options.binaryPath, ["bootstrap", "--standalone"], {
     ...commandOptions,
     timeout: 180_000,
   })
   const environmentPath = join(directory, ".env")
-  const bootstrapEnvironment = await Bun.file(environmentPath).text()
+  let bootstrapEnvironment = await Bun.file(environmentPath).text()
+  assert.match(bootstrapEnvironment, /^DEFAULT_BROWSER_SANDBOX=true$/m)
+  assert.doesNotMatch(bootstrapEnvironment, /^MICROSANDBOX_DISABLED=/m)
+  assert.match(bootstrapEnvironment, /^DOCKERSANDBOX_DISABLED=true$/m)
   assert.ok(
     bootstrapEnvironment
       .split("\n")
       .includes("LOCAL_SANDBOX_IMAGE=ghcr.io/astralbeamai/sandbox:latest"),
   )
-  await runBinaryCheckCommand(options.binaryPath, ["bootstrap"], commandOptions)
+  bootstrapEnvironment = bootstrapEnvironment.replace(
+    "DEFAULT_BROWSER_SANDBOX=true",
+    "DEFAULT_BROWSER_SANDBOX=false",
+  )
+  await Bun.write(environmentPath, bootstrapEnvironment)
+  await runBinaryCheckCommand(options.binaryPath, ["bootstrap", "--standalone"], commandOptions)
   assert.equal(await Bun.file(environmentPath).text(), bootstrapEnvironment)
   assert.match(bootstrapEnvironment, /^DATABASE_URL=embedded$/m)
   if (platform !== "win32")

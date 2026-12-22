@@ -433,8 +433,17 @@ export interface ChatUsage {
   usageLimits: ChatUsageUsageLimitsItem[]
 }
 
+export type ChatConfigurationCapabilitiesBrowserSandbox =
+  | (typeof ChatConfigurationCapabilitiesBrowserSandbox)[keyof typeof ChatConfigurationCapabilitiesBrowserSandbox]
+  | null
+
+export const ChatConfigurationCapabilitiesBrowserSandbox = {
+  javascript: "javascript",
+} as const
+
 export type ChatConfigurationCapabilities = {
   attachments: boolean
+  browserSandbox: ChatConfigurationCapabilitiesBrowserSandbox
 }
 
 export interface ChatConfiguration {
@@ -479,6 +488,52 @@ export interface UploadedChatFile {
    */
   byteSize: number
 }
+
+export type UploadChatFileBodyType =
+  (typeof UploadChatFileBodyType)[keyof typeof UploadChatFileBodyType]
+
+export const UploadChatFileBodyType = {
+  image: "image",
+  document: "document",
+} as const
+
+export type UploadChatFileBodySourceType =
+  (typeof UploadChatFileBodySourceType)[keyof typeof UploadChatFileBodySourceType]
+
+export const UploadChatFileBodySourceType = {
+  data: "data",
+} as const
+
+export type UploadChatFileBodySource = {
+  type: UploadChatFileBodySourceType
+  value: string
+  mimeType: string
+}
+
+export type UploadChatFileBodyMetadata = {
+  filename: string
+}
+
+export interface UploadChatFileBody {
+  agentId?: string
+  type: UploadChatFileBodyType
+  source: UploadChatFileBodySource
+  metadata: UploadChatFileBodyMetadata
+}
+
+export type UploadChatFileInput =
+  | UploadChatFileBody
+  | {
+      type: "artifact"
+      data: string
+      grant: {
+        thread_id: string
+        source_message_id: string
+        source_part_id: string
+        response_target_id: string
+        client_id: string
+      }
+    }
 
 export type ChatMessageEncodedRole =
   (typeof ChatMessageEncodedRole)[keyof typeof ChatMessageEncodedRole]
@@ -808,38 +863,6 @@ export type ListThreadMessagesParams = {
    * @maxLength 2048
    */
   page_before?: string
-}
-
-export type UploadChatFileBodyType =
-  (typeof UploadChatFileBodyType)[keyof typeof UploadChatFileBodyType]
-
-export const UploadChatFileBodyType = {
-  image: "image",
-  document: "document",
-} as const
-
-export type UploadChatFileBodySourceType =
-  (typeof UploadChatFileBodySourceType)[keyof typeof UploadChatFileBodySourceType]
-
-export const UploadChatFileBodySourceType = {
-  data: "data",
-} as const
-
-export type UploadChatFileBodySource = {
-  type: UploadChatFileBodySourceType
-  value: string
-  mimeType: string
-}
-
-export type UploadChatFileBodyMetadata = {
-  filename: string
-}
-
-export type UploadChatFileBody = {
-  agentId?: string
-  type: UploadChatFileBodyType
-  source: UploadChatFileBodySource
-  metadata: UploadChatFileBodyMetadata
 }
 
 export type GetThreadAttachmentParams = {
@@ -1406,11 +1429,11 @@ export const getUploadChatFileUrl = () => {
 }
 
 /**
- * Upload a file before sending a message using a synchronized tenant user JWT. The returned fileId is private to the uploader until sending attaches it to a message. Send it as source: { type: 'file', value: fileId }. Uploads do not expire. Maximum request size: 32 MiB.
+ * Upload a file using a synchronized tenant user JWT. Attachment file IDs are private until sending associates them with a message using source: { type: 'file', value: fileId }. For a browser artifact, pass the committed tool grant and encode at most 10 MiB of file bytes as base64. An identical retry returns the same file ID. Maximum request size: 32 MiB.
  * @summary Upload a chat file
  */
 export const uploadChatFile = (
-  uploadChatFileBody: UploadChatFileBody,
+  uploadChatFileInput: UploadChatFileInput,
   options: Parameters<typeof astralBeamJwtFetch>[1],
 ) => {
   const getHeaders = (
@@ -1436,7 +1459,7 @@ export const uploadChatFile = (
     ...options,
     method: "POST",
     headers: { "Content-Type": "application/json", ...getHeaders(options?.headers) },
-    body: JSON.stringify(uploadChatFileBody),
+    body: JSON.stringify(uploadChatFileInput),
   })
 }
 
@@ -1526,7 +1549,7 @@ export const getGetChatConfigUrl = (params: GetChatConfigParams) => {
 }
 
 /**
- * Read the selected agent's attachment grant using a tenant user JWT. Omit agentId to use the organization's default agent. Client settings may narrow this grant, never widen it.
+ * Read the selected agent's attachment and browser sandbox grants using a tenant user JWT. Omit agentId to use the organization's default agent. Client settings may narrow these grants, never widen them.
  * @summary Get chat capabilities
  */
 export const getChatConfig = (

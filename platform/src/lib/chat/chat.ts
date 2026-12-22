@@ -45,6 +45,11 @@ import { chatWebTools } from "./web"
 import { createChatAttachmentTools } from "./attachments/tools"
 import { chatQuickRepliesTool, turnAttemptedQuickReplies } from "./quick-replies"
 import {
+  BROWSER_SANDBOX_FILES_EVENT,
+  isSandboxTool,
+  getBrowserSandboxToolDefinitions,
+} from "@astralbeam/sdk/core"
+import {
   createChatAttachmentSnapshotMiddleware,
   ChatFiles,
   type ChatFileScope,
@@ -69,7 +74,7 @@ import {
   ChatSystemPromptRefused,
   ChatWebAccessUnavailable,
 } from "./errors.ts"
-import { ChatSandboxes } from "./sandbox/sandbox"
+import { ChatSandboxes, selectChatSandbox } from "./sandbox/sandbox"
 import { createChatSandboxTools } from "./sandbox/tools"
 import type { ChatMessages, ChatParams, ChatPrincipal } from "./types"
 import { IS_DEVELOPMENT_SERVER } from "@/lib/runtime/environment.server"
@@ -186,7 +191,7 @@ export class Chat extends Context.Service<
       | ChatWebAccessUnavailable
       | ChatThreadError
     >
-    /** The selected agent's attachment grant, which a client may narrow but never widen. */
+    /** The attachment and browser sandbox capabilities granted by the selected agent. */
     readonly capabilities: (input: {
       readonly principal: ChatPrincipal
       readonly agentId?: string | undefined
@@ -303,9 +308,10 @@ export class Chat extends Context.Service<
               : undefined
             // Resolving the sandbox provisions nothing. An unreadable configuration drops its tools and
             // prompts together, so the agent never offers a capability it does not have.
-            const session = agent.sandboxProviderId
+            const { browserSandbox, sandboxProviderId } = selectChatSandbox(agent, params)
+            const session = sandboxProviderId
               ? yield* sandboxes.session({
-                  sandboxProviderId: agent.sandboxProviderId,
+                  sandboxProviderId,
                   agentId: agent.id,
                   principal,
                   threadId: params.threadId,
@@ -313,6 +319,7 @@ export class Chat extends Context.Service<
                   uploads: files,
                 })
               : undefined
+            const sandbox = Boolean(session || browserSandbox)
             const systemPrompts = [
               CHAT_SYSTEM_PROMPT,
               ...(unknownOutcome
@@ -321,7 +328,8 @@ export class Chat extends Context.Service<
                   ]
                 : []),
               ...(files.length > 0 ? [CHAT_ATTACHMENT_SYSTEM_PROMPT] : []),
-              ...(session ? [CHAT_SANDBOX_SYSTEM_PROMPT, CHAT_SANDBOX_ARTIFACT_SYSTEM_PROMPT] : []),
+              ...(session ? [CHAT_SANDBOX_SYSTEM_PROMPT] : []),
+              ...(sandbox ? [CHAT_SANDBOX_ARTIFACT_SYSTEM_PROMPT] : []),
               agent.systemPrompt,
             ]
             const mcp = unknownOutcome
@@ -343,23 +351,34 @@ export class Chat extends Context.Service<
             const allowQuickReplies =
               params.forwardedProps.quickReplies === true &&
               !params.tools.some((tool) => tool.name === chatQuickRepliesTool.name)
-            const collectTools = (saved: readonly MessageRecord[]) =>
-              unknownOutcome
+            const hostTools = params.tools.filter(({ name }) => !isSandboxTool(name))
+            const collectTools = (saved: readonly MessageRecord[]) => {
+              const serverTools = unknownOutcome
                 ? webTools
-                : mergeAgentTools(
-                    [
-                      ...webTools,
-                      ...(allowQuickReplies &&
-                      !turnAttemptedQuickReplies(saved, turn.claim.inputMessageId)
-                        ? [chatQuickRepliesTool]
-                        : []),
-                      ...mcp.tools,
-                      ...sandboxTools,
-                      ...createChatAttachmentTools(files, { sandbox: Boolean(session) }),
-                    ],
-                    params.tools,
-                  )
-            const tools = [...collectTools(history)]
+                : [
+                    ...webTools,
+                    ...(allowQuickReplies &&
+                    !turnAttemptedQuickReplies(saved, turn.claim.inputMessageId)
+                      ? [chatQuickRepliesTool]
+                      : []),
+                    ...mcp.tools,
+                    ...sandboxTools,
+                    ...createChatAttachmentTools(files, { sandbox }),
+                  ]
+              const merged = mergeAgentTools(serverTools, unknownOutcome ? [] : hostTools)
+              const callbacks =
+                browserSandbox && !unknownOutcome
+                  ? hostTools
+                      .filter(({ name }) => !serverTools.some((tool) => tool.name === name))
+                      .map(({ name, parameters }) => ({ name, parameters }))
+                  : []
+              const tools =
+                browserSandbox && !unknownOutcome
+                  ? [...merged, ...getBrowserSandboxToolDefinitions(callbacks)]
+                  : [...merged]
+              return { tools, callbacks }
+            }
+            const { tools } = collectTools(history)
             const execute = Effect.runPromiseWith(services)
             const compactionState: ChatCompactionState = {
               history,
@@ -416,9 +435,9 @@ export class Chat extends Context.Service<
             }
             const adapter = createChatAdapter(model, recordCompactionUsage)
             const providerOrigin = new URL(model.baseUrl).origin
+            const openaiResponses = model.providerType === "openai" && model.api === "responses"
             const nativeCompaction =
-              (model.providerType === "openai" &&
-                model.api === "responses" &&
+              (openaiResponses &&
                 !agent.webAccessEnabled &&
                 providerOrigin === "https://api.openai.com") ||
               (model.providerType === "anthropic" &&
@@ -458,7 +477,7 @@ export class Chat extends Context.Service<
               contextKey: () => chatCompactionContextKey(compactionState),
               agentId: `agent_${input.principal.organization.id}_${agent.id}`,
               execute,
-              refreshContext: (claim) =>
+              refreshContext: (claim, ctx) =>
                 execute(
                   Effect.gen(function* () {
                     const saved = yield* threads.history({
@@ -475,7 +494,16 @@ export class Chat extends Context.Service<
                       sandboxEnabled: agent.sandboxProviderId !== null,
                     })
                     files.splice(0, files.length, ...normalized.files)
-                    tools.splice(0, tools.length, ...collectTools(saved))
+                    const refreshed = collectTools(saved)
+                    tools.splice(0, tools.length, ...refreshed.tools)
+                    if (browserSandbox)
+                      ctx.emitCustomEvent(BROWSER_SANDBOX_FILES_EVENT, {
+                        runtime: browserSandbox,
+                        tools: refreshed.callbacks,
+                        files: files
+                          .filter((file) => file.fileId)
+                          .map(({ fileId, handle, byteSize }) => ({ fileId, handle, byteSize })),
+                      })
                     if (files.length && !systemPrompts.includes(CHAT_ATTACHMENT_SYSTEM_PROMPT))
                       systemPrompts.splice(1, 0, CHAT_ATTACHMENT_SYSTEM_PROMPT)
                     compactionState.compatibilityKey = chatCompactionKey(
@@ -541,6 +569,11 @@ export class Chat extends Context.Service<
               middleware: [
                 createChatAttachmentSnapshotMiddleware(inputMessages, history),
                 ...accounting,
+                {
+                  name: "model-settings",
+                  onConfig: () =>
+                    openaiResponses ? { reasoning: { level: "high", summary: true } } : null,
+                },
                 compaction,
                 {
                   name: "mcp-presentation",
@@ -556,8 +589,6 @@ export class Chat extends Context.Service<
               runId: params.runId,
               parentRunId: params.parentRunId,
               resume: params.resume,
-              ...(model.providerType === "openai" &&
-                model.api === "responses" && { reasoning: "high" }),
             })
             const delivered = managedChatDelivery({
               source,
@@ -625,7 +656,7 @@ export class Chat extends Context.Service<
             agentId: input.agentId,
           })
           .pipe(Effect.mapError(() => new ChatAgentNotFound()))
-        return { attachments: agent.attachmentsEnabled }
+        return { attachments: agent.attachmentsEnabled, browserSandbox: agent.browserSandbox }
       })
 
       return Chat.of({ run, capabilities })
