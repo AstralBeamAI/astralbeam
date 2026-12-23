@@ -58,12 +58,18 @@ jobs:
           bash -euo pipefail -c "$VERIFY_COMMANDS"
 
       - name: Remove unreferenced build indexes
+        id: prune
+        continue-on-error: ${{ inputs.package == 'astralbeam-platform' }}
         uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
         with:
           token: ${{ github.token }}
           package: ${{ inputs.package }}
           delete-untagged: true
           validate: true
+
+      - name: Report incomplete cleanup
+        if: steps.prune.outcome == 'failure'
+        run: echo "::warning::GHCR cleanup failed. Check package deletion permissions and untagged indexes."
 
       - name: Verify both architectures and signatures after cleanup
         shell: bash
