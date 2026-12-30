@@ -51,7 +51,7 @@ jobs:
         env:
           IMAGE_SIGNED: ${{ inputs.signed }}
         # Use the verification commands emitted by the pinned Docker builder.
-        # https://github.com/docker/github-builder/blob/484676bccc2a2e573625b1b506d935e1224ee334/.github/workflows/build.yml#L198
+        # https://github.com/docker/github-builder/blob/d05aa2abdc70e01efba93e917b2f135d31e5151e/.github/workflows/build.yml#L198
         run: |
           test "$IMAGE_SIGNED" = true
           test -n "$VERIFY_COMMANDS"

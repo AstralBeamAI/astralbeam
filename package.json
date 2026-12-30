@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@effect/tsgo": "0.74.4",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "oxfmt": "0.73.0",
     "tsrs": "7.1.0-beta.tsrs8"
   },
@@ -43,6 +43,8 @@
       "better-call": "1.4.6"
     },
     "@opentelemetry/api": "^1.9.1 <1.10.0",
+    "@opentelemetry/core@^2": "^2.12.2",
+    "@opentelemetry/core@^3": "^3.2.0",
     "@opentelemetry/resources@^2": "^2.12.1",
     "@tanstack/ai-sandbox-daytona": {
       "@daytona/sdk": "^0.234.3"
@@ -56,17 +58,14 @@
     "@vercel/oidc": {
       "@vercel/cli-config": "^0.3.6"
     },
-    "e2b": {
-      "tar": "^8.1.7"
-    },
-    "minimatch@^10": "^11.0.12",
-    "seroval-plugins@^1": "^1.9.0",
-    "seroval@^1": "^1.9.1",
+    "domutils@^3": "^4.1.2",
+    "minimatch@^10": "^11.0.31",
+    "seroval-plugins@^1": "^1.9.4",
+    "seroval@^1": "^1.9.12",
     "undici@^7": "^7.30.5",
-    "undici@^8": "^8.14.1",
-    "ws@^8": "^8.23.2"
+    "ws@^8": "^8.23.4"
   },
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "patchedDependencies": {
     "nitro@3.0.261103-rc": "patches/nitro@3.0.261103-rc.patch"
   },
