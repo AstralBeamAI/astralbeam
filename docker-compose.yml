@@ -32,7 +32,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
 
   pgbouncer:
-    image: edoburu/pgbouncer:v1.26.1-p0
+    image: edoburu/pgbouncer:v1.26.2-p0
     restart: unless-stopped
     environment:
       <<: *pgbouncer-env
@@ -60,7 +60,7 @@ services:
       test: ["CMD", "valkey-cli", "ping"]
 
   mailpit:
-    image: axllent/mailpit:v1.34.1
+    image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     environment:
       MP_DATABASE: /data/mailpit.db
@@ -73,7 +73,7 @@ services:
       test: ["CMD", "/mailpit", "readyz"]
 
   rustfs:
-    image: ghcr.io/mintuhouse/rustfs:minimal
+    image: rustfs/rustfs:1.1.0
     restart: unless-stopped
     environment:
       RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-development}
